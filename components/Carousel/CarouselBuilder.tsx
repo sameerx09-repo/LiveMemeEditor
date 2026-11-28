@@ -156,8 +156,9 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
         headers,
         body: JSON.stringify({ text: rawText, slideCount: aiSlideCount }),
       });
-      const d = await r.json();
-      if (!r.ok) { setAiError(d.error || "AI split failed"); return; }
+      let d: { error?: string; slides?: string[] } = {};
+      try { d = await r.json(); } catch { /* non-JSON error body (e.g. Vercel timeout page) */ }
+      if (!r.ok) { setAiError(d.error || `AI split failed (${r.status})`); return; }
       const newSlides = (d.slides as string[]).map((text, i) => {
         const existing = slides[i];
         return { ...(existing || makeSlide(text)), text };

@@ -43,11 +43,10 @@ Example: {"slides":["Line one","Line two",...]}`;
           { role: "system", content: systemPrompt },
           { role: "user", content: text.slice(0, 8000) },
         ],
-        response_format: { type: "json_object" },
         temperature: 0.4,
         max_tokens: 1024,
       }),
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(55000),
     });
 
     if (!response.ok) {
@@ -57,11 +56,15 @@ Example: {"slides":["Line one","Line two",...]}`;
     }
 
     const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
+    const content = data?.choices?.[0]?.message?.content ?? "";
     if (!content) return res.status(502).json({ error: "Empty response from AI" });
 
+    // Extract JSON from the response — handle markdown code fences and thinking tokens
+    const jsonMatch = content.match(/\{[\s\S]*"slides"[\s\S]*\}/);
+    if (!jsonMatch) return res.status(502).json({ error: "AI did not return slide JSON" });
+
     let parsed: { slides?: unknown };
-    try { parsed = JSON.parse(content); }
+    try { parsed = JSON.parse(jsonMatch[0]); }
     catch { return res.status(502).json({ error: "AI returned invalid JSON" }); }
 
     if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) {
