@@ -59,12 +59,13 @@ export default function SlideCanvas({ slide, media, aspectRatio, fontFamily, wat
           const img = new Image();
           img.onload = () => {
             if (cancelled) { res(); return; }
-            const srcA = img.naturalWidth / img.naturalHeight;
+            // object-fit: contain — show full image, bg color fills remaining area
+            const imgA = img.naturalWidth / img.naturalHeight;
             const dstA = w / h;
-            let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
-            if (srcA > dstA) { sw = img.naturalHeight * dstA; sx = (img.naturalWidth - sw) / 2; }
-            else { sh = img.naturalWidth / dstA; sy = (img.naturalHeight - sh) / 2; }
-            ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+            let dx: number, dy: number, dw: number, dh: number;
+            if (imgA > dstA) { dw = w; dh = w / imgA; dx = 0; dy = (h - dh) / 2; }
+            else { dh = h; dw = h * imgA; dy = 0; dx = (w - dw) / 2; }
+            ctx.drawImage(img, dx, dy, dw, dh);
             res();
           };
           img.onerror = () => res();

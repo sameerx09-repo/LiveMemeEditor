@@ -118,16 +118,16 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
     }
     setMediaPool((prev) => {
       const updated = [...prev, ...newMedia];
-      // Auto-assign to slides that have no media
-      setSlides((prevSlides) =>
-        prevSlides.map((slide) => {
+      // Auto-assign each unassigned slide to a different media item
+      setSlides((prevSlides) => {
+        const usedIds = new Set(prevSlides.map((s) => s.mediaId).filter(Boolean) as string[]);
+        return prevSlides.map((slide) => {
           if (slide.mediaId !== null) return slide;
-          const unassigned = updated.find(
-            (m) => !prevSlides.some((s) => s.mediaId === m.id),
-          );
-          return unassigned ? { ...slide, mediaId: unassigned.id } : slide;
-        }),
-      );
+          const unassigned = updated.find((m) => !usedIds.has(m.id));
+          if (unassigned) { usedIds.add(unassigned.id); return { ...slide, mediaId: unassigned.id }; }
+          return slide;
+        });
+      });
       return updated;
     });
   };
@@ -499,7 +499,7 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
               {/* Row: text size + overlay + text color + bg color */}
               <div className="grid grid-cols-2 gap-2">
                 <label className="flex flex-col gap-1">
-                  <span className="text-[9px] text-[#444] uppercase tracking-wider">Text size</span>
+                  <span className="text-[9px] text-[#999] uppercase tracking-wider">Text size</span>
                   <div className="flex items-center gap-1.5">
                     <input type="range" min={28} max={160} value={activeSlide.textSize}
                       onChange={(e) => updateSlide(activeSlide.id, { textSize: Number(e.target.value) })}
@@ -508,7 +508,7 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
                   </div>
                 </label>
                 <label className="flex flex-col gap-1">
-                  <span className="text-[9px] text-[#444] uppercase tracking-wider">Overlay</span>
+                  <span className="text-[9px] text-[#999] uppercase tracking-wider">Overlay</span>
                   <div className="flex items-center gap-1.5">
                     <input type="range" min={0} max={85} value={Math.round(activeSlide.overlayOpacity * 100)}
                       onChange={(e) => updateSlide(activeSlide.id, { overlayOpacity: Number(e.target.value) / 100 })}
@@ -517,13 +517,13 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
                   </div>
                 </label>
                 <label className="flex items-center gap-2">
-                  <span className="text-[9px] text-[#444] uppercase tracking-wider">Text</span>
+                  <span className="text-[9px] text-[#999] uppercase tracking-wider">Text</span>
                   <input type="color" value={activeSlide.textColor}
                     onChange={(e) => updateSlide(activeSlide.id, { textColor: e.target.value })}
                     className="w-8 h-7 rounded border border-[#2a2a2a] bg-transparent cursor-pointer" />
                 </label>
                 <label className="flex items-center gap-2">
-                  <span className="text-[9px] text-[#444] uppercase tracking-wider">BG</span>
+                  <span className="text-[9px] text-[#999] uppercase tracking-wider">BG</span>
                   <input type="color" value={activeSlide.bgColor}
                     onChange={(e) => updateSlide(activeSlide.id, { bgColor: e.target.value })}
                     className="w-8 h-7 rounded border border-[#2a2a2a] bg-transparent cursor-pointer" />
