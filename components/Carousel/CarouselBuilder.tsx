@@ -5,6 +5,8 @@ import type {
   CarouselMedia,
   CarouselAspectRatio,
   TextZone,
+  FitMode,
+  OverlayType,
   CarouselConfig,
 } from "@/lib/carousel-types";
 import { ASPECT_DIMS } from "@/lib/carousel-types";
@@ -20,11 +22,24 @@ function makeSlide(text = ""): CarouselSlide {
     textSize: 72,
     textColor: "#ffffff",
     overlayOpacity: 0.42,
+    overlayType: "flat",
     bgColor: "#111111",
+    bgGradient: undefined,
     mediaId: null,
+    fitMode: "contain",
     textX: 0.5,
     textY: 0.5,
+    subtitle: "",
+    subtitleSize: 36,
+    subtitleColor: "#dddddd",
   };
+}
+
+// Role presets
+function applyRole(slide: CarouselSlide, role: "cover" | "content" | "cta"): CarouselSlide {
+  if (role === "cover") return { ...slide, textZone: "center", textSize: 88, overlayOpacity: 0.5, overlayType: "grad-bottom" };
+  if (role === "cta")   return { ...slide, textZone: "bottom", textSize: 64, overlayOpacity: 0.6, overlayType: "grad-bottom" };
+  return { ...slide, textZone: "top", textSize: 60, overlayOpacity: 0.4, overlayType: "flat" };
 }
 
 const DEFAULT_SLIDES: CarouselSlide[] = [makeSlide("Slide 1 — your text here")];
@@ -43,6 +58,8 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
   const [fontFamily, setFontFamily] = useState("Arial, sans-serif");
   const [watermark, setWatermark] = useState("");
   const [watermarkPos, setWatermarkPos] = useState<CarouselConfig["watermarkPos"]>("bottom-right");
+  const [showProgressDots, setShowProgressDots] = useState(true);
+  const [showSwipeCue, setShowSwipeCue] = useState(true);
 
   const [leftTab, setLeftTab] = useState<LeftTab>("slides");
   const [activeIdx, setActiveIdx] = useState(0);
@@ -62,7 +79,8 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
   const [showPublish, setShowPublish] = useState(false);
 
   const mediaInputRef = useRef<HTMLInputElement>(null);
-  const activeSlide = slides[Math.min(activeIdx, slides.length - 1)];
+  const safeIdx = Math.min(activeIdx, slides.length - 1);
+  const activeSlide = slides[safeIdx];
   const activeMedia = activeSlide?.mediaId
     ? mediaPool.find((m) => m.id === activeSlide.mediaId) ?? null
     : null;
@@ -80,12 +98,21 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
 
   const addSlide = () => {
     const newSlide = makeSlide();
-    // Auto-assign next unused media
     const usedIds = new Set(slides.map((s) => s.mediaId));
     const nextMedia = mediaPool.find((m) => !usedIds.has(m.id));
     if (nextMedia) newSlide.mediaId = nextMedia.id;
     setSlides((prev) => [...prev, newSlide]);
     setActiveIdx(slides.length);
+  };
+
+  const duplicateSlide = (idx: number) => {
+    const clone = { ...slides[idx], id: generateId(), mediaId: null };
+    setSlides((prev) => {
+      const next = [...prev];
+      next.splice(idx + 1, 0, clone);
+      return next;
+    });
+    setActiveIdx(idx + 1);
   };
 
   const removeSlide = (idx: number) => {
@@ -100,6 +127,22 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
       return next;
     });
     setActiveIdx(to);
+  };
+
+  const applyThemeToAll = () => {
+    if (!activeSlide) return;
+    const theme = {
+      textSize: activeSlide.textSize,
+      textColor: activeSlide.textColor,
+      subtitleSize: activeSlide.subtitleSize,
+      subtitleColor: activeSlide.subtitleColor,
+      overlayOpacity: activeSlide.overlayOpacity,
+      overlayType: activeSlide.overlayType,
+      bgColor: activeSlide.bgColor,
+      bgGradient: activeSlide.bgGradient,
+      fitMode: activeSlide.fitMode,
+    };
+    setSlides((prev) => prev.map((s) => ({ ...s, ...theme })));
   };
 
   // ── Media pool ───────────────────────────────────────────────────────────
@@ -118,7 +161,6 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
     }
     setMediaPool((prev) => {
       const updated = [...prev, ...newMedia];
-      // Auto-assign each unassigned slide to a different media item
       setSlides((prevSlides) => {
         const usedIds = new Set(prevSlides.map((s) => s.mediaId).filter(Boolean) as string[]);
         return prevSlides.map((slide) => {
@@ -136,9 +178,7 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
     const url = mediaPool.find((m) => m.id === id)?.objectUrl;
     if (url) URL.revokeObjectURL(url);
     setMediaPool((prev) => prev.filter((m) => m.id !== id));
-    setSlides((prev) =>
-      prev.map((s) => (s.mediaId === id ? { ...s, mediaId: null } : s)),
-    );
+    setSlides((prev) => prev.map((s) => (s.mediaId === id ? { ...s, mediaId: null } : s)));
   };
 
   // ── AI split ─────────────────────────────────────────────────────────────
@@ -157,7 +197,7 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
         body: JSON.stringify({ text: rawText, slideCount: aiSlideCount }),
       });
       let d: { error?: string; slides?: string[] } = {};
-      try { d = await r.json(); } catch { /* non-JSON error body (e.g. Vercel timeout page) */ }
+      try { d = await r.json(); } catch { /* non-JSON error body */ }
       if (!r.ok) { setAiError(d.error || `AI split failed (${r.status})`); return; }
       const newSlides = (d.slides as string[]).map((text, i) => {
         const existing = slides[i];
@@ -181,10 +221,10 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
     setExportError("");
     try {
       const { renderAllSlides } = await import("@/lib/carousel-render");
-      const rendered = await renderAllSlides(slides, mediaPool, { aspectRatio, fontFamily, watermark, watermarkPos }, (done, total) =>
-        setExportProgress(Math.round((done / total) * 100)),
+      const rendered = await renderAllSlides(slides, mediaPool,
+        { aspectRatio, fontFamily, watermark, watermarkPos, showProgressDots, showSwipeCue },
+        (done, total) => setExportProgress(Math.round((done / total) * 100)),
       );
-      // Use JSZip via dynamic import or fallback to downloading individually
       let JSZip: typeof import("jszip") | null = null;
       try { JSZip = (await import("jszip")).default; } catch { /* not installed */ }
       if (JSZip) {
@@ -196,7 +236,6 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
         a.href = url; a.download = "carousel.zip"; a.click();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
       } else {
-        // Fallback: download each file individually
         for (const { blob, name } of rendered) {
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a"); a.href = url; a.download = name; a.click();
@@ -220,8 +259,9 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
     setExportError("");
     try {
       const { renderAllSlides } = await import("@/lib/carousel-render");
-      const rendered = await renderAllSlides(slides, mediaPool, { aspectRatio, fontFamily, watermark, watermarkPos }, (done, total) =>
-        setExportProgress(Math.round((done / total) * 40)),
+      const rendered = await renderAllSlides(slides, mediaPool,
+        { aspectRatio, fontFamily, watermark, watermarkPos, showProgressDots, showSwipeCue },
+        (done, total) => setExportProgress(Math.round((done / total) * 40)),
       );
 
       setExportStatus("uploading");
@@ -264,9 +304,12 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
 
   const busy = exportStatus === "rendering" || exportStatus === "uploading" || exportStatus === "publishing";
 
-  // ── Render ───────────────────────────────────────────────────────────────
+  const config: CarouselConfig = {
+    slides, mediaPool, aspectRatio, fontFamily, watermark, watermarkPos,
+    showProgressDots, showSwipeCue,
+  };
 
-  const config: CarouselConfig = { slides, mediaPool, aspectRatio, fontFamily, watermark, watermarkPos };
+  // ── Render ───────────────────────────────────────────────────────────────
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -280,7 +323,7 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
           <div className="flex border-b border-[#1a1a1a] shrink-0">
             {(["slides", "media", "settings"] as LeftTab[]).map((t) => (
               <button key={t} onClick={() => setLeftTab(t)}
-                className={`flex-1 py-2 text-[11px] font-semibold capitalize border-b-2 transition-colors ${leftTab === t ? "border-[#ff4444] text-white" : "border-transparent text-[#555] hover:text-[#888]"}`}>
+                className={`flex-1 py-2 text-[11px] font-semibold capitalize border-b-2 transition-colors ${leftTab === t ? "border-[#ff4444] text-white" : "border-transparent text-[#aaa] hover:text-white"}`}>
                 {t === "slides" ? "📋 Slides" : t === "media" ? "🖼 Media" : "⚙ Settings"}
               </button>
             ))}
@@ -293,16 +336,16 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
               <>
                 {/* AI Split */}
                 <div className="bg-[#111] border border-[#1e1e1e] rounded-xl p-3 space-y-2">
-                  <p className="text-[10px] text-[#555] font-bold uppercase tracking-wider">✨ AI Text Split</p>
+                  <p className="text-[10px] text-[#999] font-bold uppercase tracking-wider">✨ AI Text Split</p>
                   <textarea
                     rows={4}
                     value={rawText}
                     onChange={(e) => setRawText(e.target.value)}
                     placeholder="Paste your script, article, or long caption here…"
-                    className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-lg px-2.5 py-2 text-xs text-[#ddd] placeholder-[#444] resize-none focus:outline-none focus:border-[#ff4444]"
+                    className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-lg px-2.5 py-2 text-xs text-[#ddd] placeholder-[#666] resize-none focus:outline-none focus:border-[#ff4444]"
                   />
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-[#555]">Slides:</span>
+                    <span className="text-[10px] text-[#999]">Slides:</span>
                     <input type="number" min={2} max={10} value={aiSlideCount}
                       onChange={(e) => setAiSlideCount(Math.max(2, Math.min(10, Number(e.target.value))))}
                       className="w-14 bg-[#0d0d0d] border border-[#2a2a2a] rounded px-2 py-1 text-xs text-white text-center focus:outline-none focus:border-[#ff4444]" />
@@ -319,8 +362,8 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
                   {slides.map((slide, idx) => (
                     <div key={slide.id}
                       onClick={() => setActiveIdx(idx)}
-                      className={`flex items-start gap-2 p-2 rounded-lg border cursor-pointer transition-colors ${activeIdx === idx ? "border-[#ff4444] bg-[#ff4444]/5" : "border-[#1e1e1e] bg-[#111] hover:border-[#2e2e2e]"}`}>
-                      <span className="text-[10px] text-[#555] mt-0.5 shrink-0 w-4">{idx + 1}</span>
+                      className={`flex items-start gap-2 p-2 rounded-lg border cursor-pointer transition-colors ${safeIdx === idx ? "border-[#ff4444] bg-[#ff4444]/5" : "border-[#1e1e1e] bg-[#111] hover:border-[#2e2e2e]"}`}>
+                      <span className="text-[10px] text-[#999] mt-0.5 shrink-0 w-4">{idx + 1}</span>
                       <textarea
                         rows={2}
                         value={slide.text}
@@ -330,23 +373,25 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
                       />
                       <div className="flex flex-col gap-1 shrink-0">
                         {idx > 0 && (
-                          <button onClick={(e) => { e.stopPropagation(); moveSlide(idx, idx - 1); }}
-                            className="text-[#444] hover:text-[#888] text-[10px]">▲</button>
+                          <button title="Move up" onClick={(e) => { e.stopPropagation(); moveSlide(idx, idx - 1); }}
+                            className="text-[#777] hover:text-[#888] text-[10px]">▲</button>
                         )}
                         {idx < slides.length - 1 && (
-                          <button onClick={(e) => { e.stopPropagation(); moveSlide(idx, idx + 1); }}
-                            className="text-[#444] hover:text-[#888] text-[10px]">▼</button>
+                          <button title="Move down" onClick={(e) => { e.stopPropagation(); moveSlide(idx, idx + 1); }}
+                            className="text-[#777] hover:text-[#888] text-[10px]">▼</button>
                         )}
+                        <button title="Duplicate" onClick={(e) => { e.stopPropagation(); duplicateSlide(idx); }}
+                          className="text-[#777] hover:text-[#aaa] text-[10px]">⧉</button>
                         {slides.length > 1 && (
-                          <button onClick={(e) => { e.stopPropagation(); removeSlide(idx); }}
-                            className="text-[#444] hover:text-[#ef5350] text-[10px]">✕</button>
+                          <button title="Remove" onClick={(e) => { e.stopPropagation(); removeSlide(idx); }}
+                            className="text-[#777] hover:text-[#ef5350] text-[10px]">✕</button>
                         )}
                       </div>
                     </div>
                   ))}
                   {slides.length < 10 && (
                     <button onClick={addSlide}
-                      className="w-full py-2 border border-dashed border-[#2a2a2a] hover:border-[#444] rounded-lg text-xs text-[#555] hover:text-[#888] transition-colors">
+                      className="w-full py-2 border border-dashed border-[#2a2a2a] hover:border-[#444] rounded-lg text-xs text-[#999] hover:text-[#888] transition-colors">
                       + Add slide
                     </button>
                   )}
@@ -360,12 +405,12 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
                 <input ref={mediaInputRef} type="file" multiple accept="image/*,video/*" className="hidden"
                   onChange={(e) => e.target.files && addMediaFiles(e.target.files)} />
                 <button onClick={() => mediaInputRef.current?.click()}
-                  className="w-full py-3 border border-dashed border-[#2a2a2a] hover:border-[#ff4444] rounded-xl text-xs text-[#555] hover:text-[#ff4444] transition-colors">
+                  className="w-full py-3 border border-dashed border-[#2a2a2a] hover:border-[#ff4444] rounded-xl text-xs text-[#999] hover:text-[#ff4444] transition-colors">
                   + Upload images / videos
                 </button>
 
                 {mediaPool.length === 0 && (
-                  <p className="text-[11px] text-[#444] text-center py-4">No media yet. Upload images or videos to use as slide backgrounds.</p>
+                  <p className="text-[11px] text-[#777] text-center py-4">No media yet. Upload images or videos to use as slide backgrounds.</p>
                 )}
 
                 <div className="grid grid-cols-3 gap-1.5">
@@ -397,7 +442,7 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
                   })}
                 </div>
                 {mediaPool.length > 0 && (
-                  <p className="text-[9px] text-[#444] text-center">Click a media item to assign it to the active slide</p>
+                  <p className="text-[9px] text-[#777] text-center">Click a media item to assign it to the active slide</p>
                 )}
               </>
             )}
@@ -407,11 +452,11 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
               <div className="space-y-4">
                 {/* Aspect ratio */}
                 <div>
-                  <p className="text-[10px] text-[#555] font-bold uppercase tracking-wider mb-2">Format</p>
+                  <p className="text-[10px] text-[#999] font-bold uppercase tracking-wider mb-2">Format</p>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(["1:1", "4:5", "9:16"] as CarouselAspectRatio[]).map((ar) => (
                       <button key={ar} onClick={() => setAspectRatio(ar)}
-                        className={`py-2 rounded-lg border text-xs font-semibold transition-colors ${aspectRatio === ar ? "bg-[#ff4444]/10 border-[#ff4444] text-white" : "bg-[#111] border-[#1e1e1e] text-[#666] hover:border-[#2e2e2e]"}`}>
+                        className={`py-2 rounded-lg border text-xs font-semibold transition-colors ${aspectRatio === ar ? "bg-[#ff4444]/10 border-[#ff4444] text-white" : "bg-[#111] border-[#1e1e1e] text-[#aaa] hover:border-[#2e2e2e]"}`}>
                         {ar === "1:1" ? "⬜ 1:1" : ar === "4:5" ? "📱 4:5" : "📱 9:16"}
                       </button>
                     ))}
@@ -420,7 +465,7 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
 
                 {/* Font */}
                 <div>
-                  <p className="text-[10px] text-[#555] font-bold uppercase tracking-wider mb-2">Font</p>
+                  <p className="text-[10px] text-[#999] font-bold uppercase tracking-wider mb-2">Font</p>
                   <select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}
                     className="w-full bg-[#111] border border-[#1e1e1e] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#ff4444]">
                     <option value="Arial, sans-serif">Arial</option>
@@ -434,20 +479,37 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
 
                 {/* Watermark */}
                 <div>
-                  <p className="text-[10px] text-[#555] font-bold uppercase tracking-wider mb-2">Watermark</p>
+                  <p className="text-[10px] text-[#999] font-bold uppercase tracking-wider mb-2">Watermark</p>
                   <input value={watermark} onChange={(e) => setWatermark(e.target.value)}
                     placeholder="@yourhandle"
-                    className="w-full bg-[#111] border border-[#1e1e1e] rounded-lg px-3 py-2 text-xs text-white placeholder-[#444] focus:outline-none focus:border-[#ff4444] mb-2" />
+                    className="w-full bg-[#111] border border-[#1e1e1e] rounded-lg px-3 py-2 text-xs text-white placeholder-[#666] focus:outline-none focus:border-[#ff4444] mb-2" />
                   {watermark && (
                     <div className="grid grid-cols-2 gap-1">
                       {(["top-left", "top-right", "bottom-left", "bottom-right"] as const).map((pos) => (
                         <button key={pos} onClick={() => setWatermarkPos(pos)}
-                          className={`py-1.5 rounded border text-[10px] transition-colors ${watermarkPos === pos ? "border-[#ff4444] text-white bg-[#ff4444]/10" : "border-[#1e1e1e] text-[#555] hover:border-[#2e2e2e]"}`}>
+                          className={`py-1.5 rounded border text-[10px] transition-colors ${watermarkPos === pos ? "border-[#ff4444] text-white bg-[#ff4444]/10" : "border-[#1e1e1e] text-[#999] hover:border-[#2e2e2e]"}`}>
                           {pos.replace("-", " ")}
                         </button>
                       ))}
                     </div>
                   )}
+                </div>
+
+                {/* Overlays & indicators */}
+                <div>
+                  <p className="text-[10px] text-[#999] font-bold uppercase tracking-wider mb-2">Indicators</p>
+                  <div className="space-y-2">
+                    <label className="flex items-center gap-3 cursor-pointer">
+                      <input type="checkbox" checked={showProgressDots} onChange={(e) => setShowProgressDots(e.target.checked)}
+                        className="accent-[#ff4444]" />
+                      <span className="text-xs text-[#aaa]">Progress dots</span>
+                    </label>
+                    <label className="flex items-center gap-3 cursor-pointer">
+                      <input type="checkbox" checked={showSwipeCue} onChange={(e) => setShowSwipeCue(e.target.checked)}
+                        className="accent-[#ff4444]" />
+                      <span className="text-xs text-[#aaa]">Swipe cue on slide 1</span>
+                    </label>
+                  </div>
                 </div>
               </div>
             )}
@@ -459,11 +521,11 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
         <div className="flex-1 flex flex-col overflow-hidden bg-[#0a0a0a]">
           {/* Slide navigator */}
           <div className="flex items-center justify-between px-4 py-2 border-b border-[#1a1a1a] shrink-0">
-            <button onClick={() => setActiveIdx((i) => Math.max(0, i - 1))} disabled={activeIdx === 0}
-              className="px-2 py-1 text-xs text-[#666] disabled:opacity-30 hover:text-white">◄</button>
-            <span className="text-xs text-[#666]">Slide {activeIdx + 1} of {slides.length}</span>
-            <button onClick={() => setActiveIdx((i) => Math.min(slides.length - 1, i + 1))} disabled={activeIdx === slides.length - 1}
-              className="px-2 py-1 text-xs text-[#666] disabled:opacity-30 hover:text-white">►</button>
+            <button onClick={() => setActiveIdx((i) => Math.max(0, i - 1))} disabled={safeIdx === 0}
+              className="px-2 py-1 text-xs text-[#aaa] disabled:opacity-30 hover:text-white">◄</button>
+            <span className="text-xs text-[#aaa]">Slide {safeIdx + 1} of {slides.length}</span>
+            <button onClick={() => setActiveIdx((i) => Math.min(slides.length - 1, i + 1))} disabled={safeIdx === slides.length - 1}
+              className="px-2 py-1 text-xs text-[#aaa] disabled:opacity-30 hover:text-white">►</button>
           </div>
 
           {/* Canvas */}
@@ -476,75 +538,176 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
                 fontFamily={fontFamily}
                 watermark={watermark}
                 watermarkPos={watermarkPos}
+                slideIndex={safeIdx}
+                totalSlides={slides.length}
+                showProgressDots={showProgressDots}
+                showSwipeCue={showSwipeCue}
               />
             )}
           </div>
 
           {/* Per-slide controls */}
           {activeSlide && (
-            <div className="border-t border-[#1a1a1a] p-3 shrink-0 space-y-3">
+            <div className="border-t border-[#1a1a1a] p-3 shrink-0 space-y-3 overflow-y-auto max-h-72">
+
+              {/* Role presets */}
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-[#aaa] w-10 shrink-0">Role</span>
+                <div className="flex gap-1">
+                  {(["cover", "content", "cta"] as const).map((r) => (
+                    <button key={r} onClick={() => updateSlide(activeSlide.id, applyRole(activeSlide, r))}
+                      className="px-2.5 py-1 rounded border border-[#1e1e1e] text-[10px] text-[#999] hover:border-[#ff4444] hover:text-white transition-colors capitalize">
+                      {r === "cta" ? "CTA" : r.charAt(0).toUpperCase() + r.slice(1)}
+                    </button>
+                  ))}
+                </div>
+                <button onClick={applyThemeToAll} title="Apply current slide's style to all slides"
+                  className="ml-auto px-2.5 py-1 rounded border border-[#2a2a2a] text-[10px] text-[#aaa] hover:border-[#ff4444] hover:text-[#ff4444] transition-colors">
+                  Apply theme to all
+                </button>
+              </div>
+
               {/* Text zone */}
               <div className="flex items-center gap-2">
-                <span className="text-[10px] text-[#555] w-16 shrink-0">Text zone</span>
+                <span className="text-[10px] text-[#aaa] w-10 shrink-0">Zone</span>
                 <div className="flex gap-1">
                   {(["top", "center", "bottom"] as TextZone[]).map((z) => (
                     <button key={z} onClick={() => updateSlide(activeSlide.id, { textZone: z })}
-                      className={`px-3 py-1.5 rounded border text-[10px] font-semibold transition-colors ${activeSlide.textZone === z ? "border-[#ff4444] bg-[#ff4444]/10 text-white" : "border-[#1e1e1e] text-[#555] hover:border-[#2e2e2e]"}`}>
+                      className={`px-3 py-1.5 rounded border text-[10px] font-semibold transition-colors ${activeSlide.textZone === z ? "border-[#ff4444] bg-[#ff4444]/10 text-white" : "border-[#1e1e1e] text-[#999] hover:border-[#2e2e2e]"}`}>
                       {z.charAt(0).toUpperCase() + z.slice(1)}
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Row: text size + overlay + text color + bg color */}
+              {/* Overlay type */}
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-[#aaa] w-10 shrink-0">Overlay</span>
+                <div className="flex gap-1 flex-wrap">
+                  {(["flat", "grad-bottom", "grad-top", "vignette"] as OverlayType[]).map((ot) => (
+                    <button key={ot} onClick={() => updateSlide(activeSlide.id, { overlayType: ot })}
+                      className={`px-2 py-1 rounded border text-[9px] transition-colors ${(activeSlide.overlayType ?? "flat") === ot ? "border-[#ff4444] bg-[#ff4444]/10 text-white" : "border-[#1e1e1e] text-[#999] hover:border-[#2e2e2e]"}`}>
+                      {ot === "flat" ? "Flat" : ot === "grad-bottom" ? "↑ Grad" : ot === "grad-top" ? "↓ Grad" : "Vignette"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Row: text size + overlay opacity + fit mode */}
               <div className="grid grid-cols-2 gap-2">
                 <label className="flex flex-col gap-1">
-                  <span className="text-[9px] text-[#999] uppercase tracking-wider">Text size</span>
+                  <span className="text-[10px] text-[#bbb] uppercase tracking-wider">Text size</span>
                   <div className="flex items-center gap-1.5">
                     <input type="range" min={28} max={160} value={activeSlide.textSize}
                       onChange={(e) => updateSlide(activeSlide.id, { textSize: Number(e.target.value) })}
                       className="flex-1 h-1 accent-[#ff4444]" />
-                    <span className="text-[10px] text-[#666] w-6 text-right">{activeSlide.textSize}</span>
+                    <span className="text-[10px] text-[#aaa] w-6 text-right">{activeSlide.textSize}</span>
                   </div>
                 </label>
                 <label className="flex flex-col gap-1">
-                  <span className="text-[9px] text-[#999] uppercase tracking-wider">Overlay</span>
+                  <span className="text-[10px] text-[#bbb] uppercase tracking-wider">Overlay %</span>
                   <div className="flex items-center gap-1.5">
                     <input type="range" min={0} max={85} value={Math.round(activeSlide.overlayOpacity * 100)}
                       onChange={(e) => updateSlide(activeSlide.id, { overlayOpacity: Number(e.target.value) / 100 })}
                       className="flex-1 h-1 accent-[#ff4444]" />
-                    <span className="text-[10px] text-[#666] w-6 text-right">{Math.round(activeSlide.overlayOpacity * 100)}%</span>
+                    <span className="text-[10px] text-[#aaa] w-6 text-right">{Math.round(activeSlide.overlayOpacity * 100)}</span>
                   </div>
-                </label>
-                <label className="flex items-center gap-2">
-                  <span className="text-[9px] text-[#999] uppercase tracking-wider">Text</span>
-                  <input type="color" value={activeSlide.textColor}
-                    onChange={(e) => updateSlide(activeSlide.id, { textColor: e.target.value })}
-                    className="w-8 h-7 rounded border border-[#2a2a2a] bg-transparent cursor-pointer" />
-                </label>
-                <label className="flex items-center gap-2">
-                  <span className="text-[9px] text-[#999] uppercase tracking-wider">BG</span>
-                  <input type="color" value={activeSlide.bgColor}
-                    onChange={(e) => updateSlide(activeSlide.id, { bgColor: e.target.value })}
-                    className="w-8 h-7 rounded border border-[#2a2a2a] bg-transparent cursor-pointer" />
-                  <span className="text-[9px] text-[#444]">(no media)</span>
                 </label>
               </div>
 
-              {/* Swap / remove media */}
+              {/* Colors row */}
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-1.5">
+                  <span className="text-[10px] text-[#bbb] uppercase tracking-wider">Title</span>
+                  <input type="color" value={activeSlide.textColor}
+                    onChange={(e) => updateSlide(activeSlide.id, { textColor: e.target.value })}
+                    className="w-7 h-6 rounded border border-[#2a2a2a] bg-transparent cursor-pointer" />
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <span className="text-[10px] text-[#bbb] uppercase tracking-wider">Sub</span>
+                  <input type="color" value={activeSlide.subtitleColor || "#dddddd"}
+                    onChange={(e) => updateSlide(activeSlide.id, { subtitleColor: e.target.value })}
+                    className="w-7 h-6 rounded border border-[#2a2a2a] bg-transparent cursor-pointer" />
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <span className="text-[10px] text-[#bbb] uppercase tracking-wider">BG</span>
+                  <input type="color" value={activeSlide.bgColor}
+                    onChange={(e) => updateSlide(activeSlide.id, { bgColor: e.target.value })}
+                    className="w-7 h-6 rounded border border-[#2a2a2a] bg-transparent cursor-pointer" />
+                </label>
+                {/* Fit mode toggle */}
+                <div className="flex items-center gap-1 ml-auto">
+                  <span className="text-[10px] text-[#bbb] uppercase tracking-wider">Fit</span>
+                  {(["contain", "cover"] as FitMode[]).map((fm) => (
+                    <button key={fm} onClick={() => updateSlide(activeSlide.id, { fitMode: fm })}
+                      className={`px-2 py-1 rounded border text-[9px] transition-colors ${(activeSlide.fitMode ?? "contain") === fm ? "border-[#ff4444] bg-[#ff4444]/10 text-white" : "border-[#1e1e1e] text-[#999] hover:border-[#2e2e2e]"}`}>
+                      {fm.charAt(0).toUpperCase() + fm.slice(1)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* BG gradient (shown when no media) */}
+              {!activeMedia && (
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] text-[#bbb] uppercase tracking-wider">BG grad</span>
+                  <label className="flex items-center gap-1">
+                    <input type="checkbox"
+                      checked={!!activeSlide.bgGradient}
+                      onChange={(e) => updateSlide(activeSlide.id, {
+                        bgGradient: e.target.checked
+                          ? { color1: activeSlide.bgColor, color2: "#000000" }
+                          : undefined,
+                      })}
+                      className="accent-[#ff4444]" />
+                    <span className="text-[9px] text-[#aaa]">On</span>
+                  </label>
+                  {activeSlide.bgGradient && (
+                    <>
+                      <input type="color" value={activeSlide.bgGradient.color1}
+                        onChange={(e) => updateSlide(activeSlide.id, { bgGradient: { ...activeSlide.bgGradient!, color1: e.target.value } })}
+                        className="w-7 h-6 rounded border border-[#2a2a2a] bg-transparent cursor-pointer" />
+                      <span className="text-[10px] text-[#777]">→</span>
+                      <input type="color" value={activeSlide.bgGradient.color2}
+                        onChange={(e) => updateSlide(activeSlide.id, { bgGradient: { ...activeSlide.bgGradient!, color2: e.target.value } })}
+                        className="w-7 h-6 rounded border border-[#2a2a2a] bg-transparent cursor-pointer" />
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* Subtitle textarea */}
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] text-[#bbb] uppercase tracking-wider flex-1">Subtitle</span>
+                  <div className="flex items-center gap-1">
+                    <input type="range" min={16} max={80} value={activeSlide.subtitleSize || 36}
+                      onChange={(e) => updateSlide(activeSlide.id, { subtitleSize: Number(e.target.value) })}
+                      className="w-20 h-1 accent-[#ff4444]" />
+                    <span className="text-[9px] text-[#aaa] w-5">{activeSlide.subtitleSize || 36}</span>
+                  </div>
+                </div>
+                <textarea rows={2} value={activeSlide.subtitle || ""}
+                  onChange={(e) => updateSlide(activeSlide.id, { subtitle: e.target.value })}
+                  placeholder="Optional subtitle / description…"
+                  className="w-full bg-[#0d0d0d] border border-[#1e1e1e] rounded-lg px-2.5 py-1.5 text-xs text-[#ddd] placeholder-[#666] resize-none focus:outline-none focus:border-[#ff4444]"
+                />
+              </div>
+
+              {/* Media */}
               <div className="flex items-center gap-2">
-                <span className="text-[10px] text-[#555]">Media:</span>
+                <span className="text-[10px] text-[#aaa]">Media:</span>
                 {activeMedia ? (
                   <>
                     <span className="text-[10px] text-[#aaa] flex-1 truncate">{activeMedia.file.name}</span>
                     <button onClick={() => updateSlide(activeSlide.id, { mediaId: null })}
-                      className="text-[10px] text-[#555] hover:text-[#ef5350]">Remove</button>
+                      className="text-[10px] text-[#999] hover:text-[#ef5350]">Remove</button>
                   </>
                 ) : (
-                  <span className="text-[10px] text-[#444] flex-1">None — using background color</span>
+                  <span className="text-[10px] text-[#777] flex-1">None — using background</span>
                 )}
                 <button onClick={() => setLeftTab("media")}
-                  className="text-[10px] text-[#666] hover:text-[#ff4444]">Change ↗</button>
+                  className="text-[10px] text-[#aaa] hover:text-[#ff4444]">Change ↗</button>
               </div>
             </div>
           )}
@@ -553,7 +716,7 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
 
       {/* ── Action bar ── */}
       <div className="flex items-center gap-3 px-4 py-3 border-t border-[#1a1a1a] shrink-0">
-        <span className="text-[10px] text-[#444] flex-1">{slides.length} slide{slides.length !== 1 ? "s" : ""} · {ASPECT_DIMS[aspectRatio].w}×{ASPECT_DIMS[aspectRatio].h}</span>
+        <span className="text-[10px] text-[#777] flex-1">{slides.length} slide{slides.length !== 1 ? "s" : ""} · {ASPECT_DIMS[aspectRatio].w}×{ASPECT_DIMS[aspectRatio].h}</span>
 
         {exportStatus === "done" && (
           <span className="text-xs text-[#4caf50]">✓ Done</span>
@@ -593,11 +756,11 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
           <div className="bg-[#111] border border-[#2a2a2a] rounded-2xl p-6 w-full max-w-md space-y-4">
             <h3 className="text-white font-bold">Post carousel to Instagram</h3>
-            <p className="text-xs text-[#666]">{slides.length} slides · {aspectRatio}</p>
+            <p className="text-xs text-[#aaa]">{slides.length} slides · {aspectRatio}</p>
             <textarea rows={4} value={caption} onChange={(e) => setCaption(e.target.value)}
               placeholder="Write a caption (optional, max 2200 chars)…"
               maxLength={2200}
-              className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-sm text-[#ddd] placeholder-[#444] resize-none focus:outline-none focus:border-[#ff4444]" />
+              className="w-full bg-[#0d0d0d] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-sm text-[#ddd] placeholder-[#666] resize-none focus:outline-none focus:border-[#ff4444]" />
             <div className="flex gap-3">
               <button onClick={() => setShowPublish(false)} disabled={busy}
                 className="flex-1 py-2.5 border border-[#2a2a2a] rounded-xl text-sm text-[#888] hover:text-white transition-colors disabled:opacity-40">
@@ -629,10 +792,16 @@ function PreviewModal({
   const slide = slides[idx];
   const media = slide?.mediaId ? mediaPool.find((m) => m.id === slide.mediaId) ?? null : null;
 
+  // Peek: show partial next slide on the right
+  const nextSlide = idx < slides.length - 1 ? slides[idx + 1] : null;
+  const nextMedia = nextSlide?.mediaId ? mediaPool.find((m) => m.id === nextSlide.mediaId) ?? null : null;
+
   return (
-    <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div className="flex flex-col items-center gap-4 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
-        <div className="w-full">
+    <div className="fixed inset-0 bg-black/90 flex items-center justify-center z-50 p-4" onClick={onClose}>
+      <div className="flex flex-col items-center gap-4 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+        {/* Slide + peek wrapper */}
+        <div className="relative w-full overflow-hidden rounded-xl">
+          {/* Current slide */}
           <SlideCanvas
             slide={slide}
             media={media}
@@ -640,8 +809,33 @@ function PreviewModal({
             fontFamily={config.fontFamily}
             watermark={config.watermark}
             watermarkPos={config.watermarkPos}
+            slideIndex={idx}
+            totalSlides={slides.length}
+            showProgressDots={config.showProgressDots}
+            showSwipeCue={config.showSwipeCue}
           />
+          {/* Peek indicator — 10% of next slide peeking in from right */}
+          {nextSlide && (
+            <div className="absolute top-0 right-0 h-full w-[9%] overflow-hidden opacity-60 pointer-events-none">
+              <div className="absolute top-0 left-0 h-full" style={{ width: "calc(100% / 0.09)" }}>
+                <SlideCanvas
+                  slide={nextSlide}
+                  media={nextMedia}
+                  aspectRatio={config.aspectRatio}
+                  fontFamily={config.fontFamily}
+                  watermark=""
+                  watermarkPos={config.watermarkPos}
+                  slideIndex={idx + 1}
+                  totalSlides={slides.length}
+                  showProgressDots={false}
+                  showSwipeCue={false}
+                />
+              </div>
+            </div>
+          )}
         </div>
+
+        {/* Navigation */}
         <div className="flex items-center gap-4">
           <button onClick={() => setIdx((i) => Math.max(0, i - 1))} disabled={idx === 0}
             className="px-3 py-1.5 bg-white/10 hover:bg-white/20 disabled:opacity-30 rounded-lg text-sm text-white">◄</button>
@@ -649,7 +843,7 @@ function PreviewModal({
           <button onClick={() => setIdx((i) => Math.min(slides.length - 1, i + 1))} disabled={idx === slides.length - 1}
             className="px-3 py-1.5 bg-white/10 hover:bg-white/20 disabled:opacity-30 rounded-lg text-sm text-white">►</button>
         </div>
-        <button onClick={onClose} className="text-xs text-[#555] hover:text-[#888]">Close</button>
+        <button onClick={onClose} className="text-xs text-[#999] hover:text-[#888]">Close</button>
       </div>
     </div>
   );
