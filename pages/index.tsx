@@ -829,6 +829,10 @@ export default function Home() {
             {(["editor", "schedule"] as const).map(tab => <button key={tab} role="tab" disabled={exporting} aria-selected={workspaceTab === tab} onClick={() => {
               videoRef.current?.pause();setPlaying(false);setWorkspaceTab(tab);
             }} className={`px-3 py-1.5 text-xs rounded border disabled:opacity-40 ${workspaceTab === tab ? "border-[#ff4444] text-white" : "border-[#333] text-[#999]"}`}>{tab === "editor" ? "Editor" : "Schedule Workspace"}</button>)}
+            <button role="tab" aria-selected={false} disabled={exporting} onClick={() => { videoRef.current?.pause(); router.push("/carousel"); }}
+              className="px-3 py-1.5 text-xs rounded border disabled:opacity-40 border-[#333] text-[#999]">
+              Carousel
+            </button>
           </div>
           <div className="flex-1" />
           {userId && (

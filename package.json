@@ -2,7 +2,9 @@
   "name": "clipmeme",
   "version": "0.1.0",
   "private": true,
-  "engines": { "node": "24.x" },
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "node scripts/serve.cjs dev",
     "build": "next build --webpack",
@@ -27,8 +29,10 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
     "@types/formidable": "^3.5.1",
+    "@types/jszip": "^3.4.0",
     "clsx": "^2.1.1",
     "formidable": "^3.5.4",
+    "jszip": "^3.10.2",
     "konva": "^10.5.0",
     "lucide-react": "^1.46.0",
     "next": "16.3.8",
