@@ -38,7 +38,7 @@ Example: {"slides":["Line one","Line two",...]}`;
         "X-Title": "ClipMemeEditor Carousel Split",
       },
       body: JSON.stringify({
-        model: "google/gemma-4-26b-a4b-it:free",
+        model: "nvidia/nemotron-3-ultra-550b-a55b:free",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: text.slice(0, 8000) },
