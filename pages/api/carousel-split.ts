@@ -38,7 +38,7 @@ Example: {"slides":["Line one","Line two",...]}`;
         "X-Title": "ClipMemeEditor Carousel Split",
       },
       body: JSON.stringify({
-        model: "google/gemini-flash-1.5-8b",
+        model: "google/gemma-4-31b-it:free",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: text.slice(0, 8000) },

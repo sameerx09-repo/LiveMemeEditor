@@ -324,7 +324,7 @@ export default function CarouselBuilder({ userId }: { userId: string }) {
                         rows={2}
                         value={slide.text}
                         onChange={(e) => { e.stopPropagation(); updateSlide(slide.id, { text: e.target.value }); }}
-                        onClick={(e) => e.stopPropagation()}
+                        onClick={(e) => { e.stopPropagation(); setActiveIdx(idx); }}
                         className="flex-1 bg-transparent text-xs text-[#ddd] resize-none focus:outline-none"
                       />
                       <div className="flex flex-col gap-1 shrink-0">
