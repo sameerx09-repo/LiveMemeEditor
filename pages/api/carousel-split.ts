@@ -52,7 +52,8 @@ Example: {"slides":["Line one","Line two",...]}`;
 
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
-      return res.status(502).json({ error: err?.error?.message || "AI service error" });
+      const msg = err?.error?.message || err?.message || `OpenRouter ${response.status}`;
+      return res.status(502).json({ error: msg });
     }
 
     const data = await response.json();

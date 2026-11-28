@@ -6,6 +6,7 @@
   "functions": {
     "pages/api/instagram/run-due.ts": { "maxDuration": 300 },
     "pages/api/instagram/publish.ts": { "maxDuration": 300 },
-    "pages/api/transcribe.ts": { "maxDuration": 180 }
+    "pages/api/transcribe.ts": { "maxDuration": 180 },
+    "pages/api/carousel-split.ts": { "maxDuration": 60 }
   }
 }
