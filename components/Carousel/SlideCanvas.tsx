@@ -126,11 +126,12 @@ export default function SlideCanvas({ slide, media, aspectRatio, fontFamily, wat
     return () => { cancelled = true; };
   }, [slide, media, aspectRatio, fontFamily, watermark, watermarkPos, w, h]);
 
-  // The canvas renders at full resolution (1080×…) but is displayed at a constrained size
+  // The canvas renders at full resolution (1080×…) but is displayed at a constrained size.
+  // Use max-width + max-height so it fits within BOTH container dimensions (no clipping).
   const displayW = displayWidth ?? "100%";
   const style = typeof displayW === "number"
     ? { width: displayW, height: Math.round(displayW * (h / w)) }
-    : { width: "100%", aspectRatio: `${w}/${h}` };
+    : { width: "auto", height: "auto", maxWidth: "100%", maxHeight: "100%", aspectRatio: `${w}/${h}` };
 
   return (
     <canvas
