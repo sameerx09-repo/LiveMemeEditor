@@ -182,7 +182,7 @@ export default function ScheduleCalendar() {
         body:JSON.stringify({expectedScheduledAt:post.scheduled_at}),
       });
       ++loadRevision.current;
-      setPosts(current => current.filter(item => item.id !== post.id));
+      setPosts(current => current.filter(item => item.id !== post.id && !(post.group_id && item.group_id === post.group_id)));
       setLinks(current => current.filter(item => item.postId !== post.id));
       setDeleting(null);setNotice("Schedule deleted. Saved clip kept.");
       try {

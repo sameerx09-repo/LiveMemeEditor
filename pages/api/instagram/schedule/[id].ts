@@ -31,7 +31,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     const admin = createAdminClient();
     const { data: post, error: readError } = await admin.from("instagram_posts")
-      .select("id,status,scheduled_at,social_account_id")
+      .select("id,status,scheduled_at,social_account_id,group_id")
       .eq("id", id).eq("user_id", user.id).maybeSingle();
     if (readError) throw readError;
     if (!post) return res.status(404).json({ error: "Schedule not found" });
@@ -49,6 +49,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         .eq("scheduled_at", post.scheduled_at).select("id").maybeSingle();
       if (error) throw error;
       if (!data) return res.status(409).json({ error: "This schedule changed or started publishing. Refresh the calendar." });
+      // Delete all remaining scheduled siblings in the same batch so none slip through.
+      if (post.group_id) {
+        await admin.from("instagram_posts").delete()
+          .eq("group_id", post.group_id).eq("user_id", user.id).eq("status", "scheduled");
+      }
       return res.status(200).json({ ok: true, id: data.id });
     }
 
