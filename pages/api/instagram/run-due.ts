@@ -29,7 +29,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const cutoff = getInstagramSchedulerCutoff();
     let query = admin
       .from("instagram_posts")
-      .select("id,user_id,social_account_id,caption,media_url,scheduled_at")
+      .select("*")
       .eq("status", "scheduled")
       .lte("scheduled_at", now);
     if (cutoff) query = query.gte("scheduled_at", cutoff);
@@ -66,6 +66,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           mediaUrl: refreshScheduledMediaUrl(post.media_url, post.user_id),
           caption: post.caption || "",
           mediaType: "REELS",
+          thumbOffsetMs: post.thumb_offset_ms ?? undefined,
           onContainerCreated: async creationId => {
             const { error } = await admin.from("instagram_posts")
               .update({ instagram_creation_id: creationId, updated_at: new Date().toISOString() }).eq("id", post.id);

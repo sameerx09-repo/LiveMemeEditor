@@ -19,10 +19,16 @@ export default function TextTool() {
   const removeOverlay = useStore((s) => s.removeOverlay);
   const selectedId = useStore((s) => s.selectedOverlayId);
   const selectOverlay = useStore((s) => s.selectOverlay);
+  const clip = useStore((s) => s.clip);
 
   const textOverlays = overlays.filter((o) => o.type === "text");
   const selected = overlays.find((o) => o.id === selectedId && o.type === "text");
   const selectedBlur = overlays.find((o) => o.id === selectedId && o.type === "blur");
+
+  const clipSeconds = Number.isFinite(clip.outPoint - clip.inPoint) ? Math.max(0, clip.outPoint - clip.inPoint) : 0;
+  const timing = !selected || (selected.showFrom === undefined && selected.showTo === undefined) ? "all"
+    : selected.showFrom === 0 && selected.showTo === 2 ? "first" : "custom";
+  const seconds = (value: string) => Math.max(0, Number(value) || 0);
 
   const addBlurRegion = () => {
     const o: Overlay = {
@@ -144,6 +150,41 @@ export default function TextTool() {
               />
             ))}
           </div>
+          {selected.startTime === undefined && (
+            <div className="mt-3">
+              <p className="text-[10px] text-[#999] font-bold uppercase tracking-wider mb-2">Show text</p>
+              <div className="flex gap-1.5">
+                {([["all", "Whole clip", undefined, undefined], ["first", "First 2s", 0, 2], ["custom", "Custom", 0, Math.round(Math.min(5, clipSeconds || 5) * 10) / 10]] as const).map(([id, label, from, to]) => (
+                  <button
+                    key={id}
+                    aria-pressed={timing === id}
+                    onClick={() => updateOverlay(selected.id, { showFrom: from, showTo: to })}
+                    className={`flex-1 py-1.5 rounded-lg border text-[11px] font-semibold ${timing === id ? "bg-[#ff4444]/10 border-[#ff4444] text-white" : "bg-[#111] border-[#2e2e2e] text-[#aaa]"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {timing === "custom" && (
+                <div className="flex gap-2 mt-2">
+                  {([["From (s)", "showFrom"], ["To (s)", "showTo"]] as const).map(([label, key]) => (
+                    <label key={key} className="flex-1 text-[10px] text-[#999]">
+                      {label}
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.5}
+                        value={selected[key] ?? 0}
+                        onChange={(e) => updateOverlay(selected.id, { [key]: seconds(e.target.value) })}
+                        className="block w-full mt-1 bg-[#111] border border-[#2e2e2e] rounded-lg px-2 py-1 text-xs text-[#ccc]"
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+              {timing !== "all" && <p className="text-[10px] text-[#999] mt-2">Counted from the clip start. The preview hides the text outside this time.</p>}
+            </div>
+          )}
           <button
             onClick={() => { removeOverlay(selected.id); selectOverlay(null); }}
             className="mt-3 text-xs text-[#ef5350] hover:text-[#ff6666]"

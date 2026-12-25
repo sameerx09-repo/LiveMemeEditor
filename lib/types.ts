@@ -22,6 +22,9 @@ export interface Overlay {
   // timed overlays (subtitle segments) — absolute video time in seconds
   startTime?: number;
   endTime?: number;
+  // user-set timing, in seconds from the clip's in point
+  showFrom?: number;
+  showTo?: number;
 }
 
 export interface ClipSelection {

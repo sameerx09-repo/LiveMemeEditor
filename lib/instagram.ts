@@ -58,6 +58,7 @@ export type InstagramPublishInput = {
   caption?: string;
   mediaType?: "REELS" | "VIDEO" | "IMAGE";
   onContainerCreated?: (creationId: string) => Promise<void>;
+  thumbOffsetMs?: number;
 };
 
 export function getInstagramRedirectUri(req?: { headers: { host?: string } }): string {
@@ -363,6 +364,7 @@ export async function publishInstagramMedia(input: InstagramPublishInput) {
   } else {
     containerParams.set("media_type", input.mediaType || "REELS");
     containerParams.set("video_url", deliveryUrl);
+    if (input.thumbOffsetMs) containerParams.set("thumb_offset", String(input.thumbOffsetMs));
   }
 
   const graphBase = getGraphBase();

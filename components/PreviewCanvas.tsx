@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useStore } from "@/lib/store";
+import { isOverlayVisible } from "@/lib/overlay-timing";
 import { getAspectDimensions } from "@/lib/utils";
 import { isEditorShortcutAllowed } from "@/lib/editor-shortcuts";
 
@@ -115,8 +116,7 @@ export default function PreviewCanvas({ active = true, videoRef, width }: Props)
 
       // Draw overlays (skip timed ones outside current playback time)
       overlays.forEach((o) => {
-        if (o.startTime !== undefined && video &&
-            (video.currentTime < o.startTime || video.currentTime > (o.endTime ?? Infinity))) return;
+        if (video && !isOverlayVisible(o, video.currentTime, useStore.getState().clip.inPoint)) return;
         const ox = o.x * cw;
         const oy = o.y * ch;
         const ow = o.width * cw;

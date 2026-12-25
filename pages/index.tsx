@@ -11,6 +11,7 @@ import type { ClipHistoryItem } from "@/lib/types";
 import { createClient } from "@/lib/supabase-browser";
 import UserProfile from "@/components/UserProfile";
 import { isEditorShortcutAllowed } from "@/lib/editor-shortcuts";
+import { isOverlayVisible } from "@/lib/overlay-timing";
 
 // Dynamic imports (client-only)
 const ModeSwitch = dynamic(() => import("@/components/ModeSwitch"), { ssr: false });
@@ -389,8 +390,7 @@ export default function Home() {
         }
 
         overlays.forEach((o) => {
-          if (o.startTime !== undefined &&
-              (v.currentTime < o.startTime || v.currentTime > (o.endTime ?? Infinity))) return;
+          if (!isOverlayVisible(o, v.currentTime, clip.inPoint)) return;
           const ox = o.x * outW, oy = o.y * outH, ow = o.width * outW, oh = o.height * outH;
 
           if (o.type === "blur" && v.readyState >= 2) {
@@ -635,6 +635,7 @@ export default function Home() {
           }
           // Use this segment's own snapshotted overlays (not the global store)
           seg.overlays.forEach((o) => {
+            if (!isOverlayVisible(o, v.currentTime, seg.inPoint)) return;
             const ox = o.x * outW, oy = o.y * outH, ow = o.width * outW, oh = o.height * outH;
 
             if (o.type === "blur" && v.readyState >= 2) {

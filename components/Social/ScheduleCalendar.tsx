@@ -73,6 +73,8 @@ export default function ScheduleCalendar() {
   const [draft,setDraft] = useState<{clip: ClipHistoryItem; time: string} | null>(null);
   const [caption,setCaption] = useState("");
   const [busy,setBusy] = useState(false);
+  const [cover,setCover] = useState(0);
+  const [coverMax,setCoverMax] = useState(0);
   const [error,setError] = useState("");
   const [links,setLinks] = useState<ScheduledClipLink[]>([]);
   const [highlighted,setHighlighted] = useState<string | null>(null);
@@ -135,7 +137,7 @@ export default function ScheduleCalendar() {
     const time = calendarScheduleTime(slot, view === "days", requestedAt);
     if (!time) { setError("Past time slots cannot be scheduled"); return; }
     setDraft({clip,time:local(time)});setCaption("");setAudioUrl("");setEmailReminder(false);setError("");setNotice("");
-    draftRequestId.current=crypto.randomUUID();setHandles("");
+    draftRequestId.current=crypto.randomUUID();setHandles("");setCover(0);setCoverMax(0);
   }
   function pickFile(slot: Date) {
     if (working.current) return;
@@ -197,7 +199,7 @@ export default function ScheduleCalendar() {
       if (!session) throw new Error("Sign in to schedule posts");
       const mediaUrl = await uploadInstagramClip(blob, { Authorization: `Bearer ${session.access_token}` });
       const result = await request(deliveryMode === "manual" ? "/api/manual-posts" : "/api/instagram/schedule",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mediaUrl,caption,accountIds:multiAccount?selectedAccounts:undefined,igUserId:multiAccount?undefined:accounts[0]?.igUserId,requestId:draftRequestId.current,
-        handles:multiAccount && handles?handles.split(",").map(handle=>handle.trim()):undefined,name:(draft.clip.exportFileName || "Instagram reel").slice(0,200),audioUrl,emailReminder,scheduledAt:new Date(draft.time).toISOString()})});
+        handles:multiAccount && handles?handles.split(",").map(handle=>handle.trim()):undefined,name:(draft.clip.exportFileName || "Instagram reel").slice(0,200),audioUrl,emailReminder,scheduledAt:new Date(draft.time).toISOString(),thumbOffsetMs:deliveryMode === "auto" ? Math.round(cover * 1000) : undefined})});
       try {
         const { data: { session } } = await createClient().auth.getSession();
         if (!session) throw new Error("Session ended");
@@ -387,6 +389,14 @@ export default function ScheduleCalendar() {
       </div>
       <label className="block text-xs">Date and time<input type="datetime-local" min={local(new Date(now + 60000))} value={draft.time} onChange={e => setDraft({...draft,time:e.target.value})} className="block w-full mt-2 p-2 bg-[#222] rounded"/></label>
       <label className="block text-xs">Caption<textarea rows={4} maxLength={2200} value={caption} onChange={e => setCaption(e.target.value)} className="block w-full mt-2 p-2 bg-[#222] rounded"/></label>
+      {deliveryMode === "auto" && <div className="text-xs">
+        <p>Cover frame (shown on your Instagram grid)</p>
+        <video key={draft.clip.id} src={draft.clip.exportUrl} muted playsInline preload="auto" aria-label="Cover frame preview" className="mt-2 w-28 aspect-[3/4] object-cover rounded bg-black"
+          onLoadedMetadata={event => {const length=event.currentTarget.duration;setCoverMax(Math.max(0,(Number.isFinite(length) ? length : draft.clip.duration) - 0.1));event.currentTarget.currentTime=0.001;}}/>
+        <input type="range" aria-label="Cover frame time" min={0} max={coverMax} step={0.1} value={cover} disabled={busy || !coverMax} className="block w-full mt-2"
+          onChange={event => {const next=Number(event.target.value);setCover(next);const video=event.currentTarget.parentElement?.querySelector("video");if (video) video.currentTime=next || 0.001;}}/>
+        <p className="text-[#aaa]">{cover.toFixed(1)}s</p>
+      </div>}
       <InstagramDestinations accounts={accounts} selected={selectedAccounts} onChange={chooseAccounts} disabled={busy || !!handles}/>
       {deliveryMode === "manual" && <>
         {multiAccount && <label className="block text-xs">Other Instagram handles (comma separated)<input value={handles} disabled={busy} onChange={event=>{setHandles(event.target.value);if(event.target.value)setSelectedAccounts([]);}} className="block w-full mt-2 p-2 bg-[#222] rounded"/></label>}

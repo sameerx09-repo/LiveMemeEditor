@@ -44,6 +44,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!mediaUrl || typeof mediaUrl !== "string") return res.status(400).json({ error: "Missing mediaUrl" });
     if (!scheduledAt || typeof scheduledAt !== "string") return res.status(400).json({ error: "Missing scheduledAt" });
 
+    const thumbOffsetMs = req.body.thumbOffsetMs ?? 0;
+    if (!Number.isInteger(thumbOffsetMs) || thumbOffsetMs < 0 || thumbOffsetMs > 15 * 60 * 1000) return res.status(400).json({ error: "Invalid cover frame" });
     const scheduleTime = new Date(scheduledAt);
     if (!Number.isFinite(scheduleTime.getTime())) return res.status(400).json({ error: "Invalid scheduledAt" });
     if (scheduleTime.getTime() <= Date.now()) return res.status(400).json({ error: "Choose a future schedule time" });
@@ -56,7 +58,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         if(typeof caption!=="string" || caption.length>2200)throw new Error("Caption must be at most 2200 characters");
         const accounts=await selectedInstagramAccounts(user.id,req.body.accountIds);
         const result=await createInstagramBatch({userId:user.id,groupId:req.body.requestId,accounts,mediaReference,caption,
-          name:typeof req.body.name==="string"?req.body.name:"Instagram reel",scheduledAt:scheduleTime.toISOString(),immediate:false});
+          name:typeof req.body.name==="string"?req.body.name:"Instagram reel",scheduledAt:scheduleTime.toISOString(),immediate:false,thumbOffsetMs});
         return res.status(200).json({ok:true,posts:result.posts,post:result.posts[0]});
       }catch(error){return res.status(409).json({error:error instanceof Error?error.message:"Could not schedule destinations"});}
     }
@@ -76,6 +78,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         caption: typeof caption === "string" ? caption : "",
         scheduled_at: scheduleTime.toISOString(),
         status: "scheduled",
+        ...(thumbOffsetMs ? { thumb_offset_ms: thumbOffsetMs } : {}),
       })
       .select("id,scheduled_at,status")
       .single();
