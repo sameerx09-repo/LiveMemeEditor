@@ -20,6 +20,26 @@ const editable = (post: Post) => post.status === "scheduled" || (post.delivery_m
 const deletable = (post: Post) => editable(post) || post.status === "failed";
 const local = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}T${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
 const control = "border border-[#444] rounded px-3 py-2 text-xs disabled:opacity-40";
+// Reels limits; the browser cannot check codecs, so Instagram may still reject a file at publish time.
+const MAX_UPLOAD_BYTES = 300 * 1024 * 1024, MIN_UPLOAD_SECONDS = 3, MAX_UPLOAD_SECONDS = 15 * 60;
+function readVideo(url: string) {
+  return new Promise<{duration:number;width:number;height:number;thumbnail:string}>((resolve, reject) => {
+    const video = document.createElement("video");
+    const fail = () => reject(new Error("This video could not be read. Use an H.264 MP4."));
+    video.muted = true;video.playsInline = true;video.preload = "auto";
+    video.onerror = fail;
+    video.onloadeddata = () => {video.currentTime = Math.min(1, video.duration / 2);};
+    video.onseeked = () => {
+      const {duration,videoWidth:width,videoHeight:height} = video;
+      if (!width || !height) {fail();return;}
+      const canvas = document.createElement("canvas");
+      canvas.width = 120;canvas.height = Math.round(120 * height / width);
+      canvas.getContext("2d")?.drawImage(video,0,0,canvas.width,canvas.height);
+      resolve({duration,width,height,thumbnail:canvas.toDataURL("image/jpeg",0.7)});
+    };
+    video.src = url;
+  });
+}
 export default function ScheduleCalendar() {
   const access = useInstagramAccess();
   const history = useStore(s => s.history);
@@ -64,6 +84,8 @@ export default function ScheduleCalendar() {
   const working = useRef(false);
   const loadRevision = useRef(0);
   const historyRef = useRef<HTMLElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const uploadSlot = useRef<Date | null>(null);
   async function request(url: string, init: RequestInit = {}) {
     const {data:{session}} = await createClient().auth.getSession();
     if (!session) throw new Error("Sign in to schedule posts");
@@ -106,10 +128,48 @@ export default function ScheduleCalendar() {
     if (working.current) return;
     if (!access.allowed) { setError(access.message); return; }
     if (!delivery?.enabled) { setError(delivery?.message || "Delivery status unavailable"); return; }
+    openDraft(clip,slot,requestedAt);
+  }
+  // No membership check: closing the file window re-checks it, and save() verifies it anyway.
+  function openDraft(clip: ClipHistoryItem,slot: Date, requestedAt: number) {
     const time = calendarScheduleTime(slot, view === "days", requestedAt);
     if (!time) { setError("Past time slots cannot be scheduled"); return; }
     setDraft({clip,time:local(time)});setCaption("");setAudioUrl("");setEmailReminder(false);setError("");setNotice("");
     draftRequestId.current=crypto.randomUUID();setHandles("");
+  }
+  function pickFile(slot: Date) {
+    if (working.current) return;
+    if (!access.allowed) { setError(access.message); return; }
+    if (!delivery?.enabled) { setError(delivery?.message || "Delivery status unavailable"); return; }
+    if (!calendarScheduleTime(slot, view === "days", Date.now())) { setError("Past time slots cannot be scheduled"); return; }
+    uploadSlot.current = slot;fileRef.current?.click();
+  }
+  async function addFile(file: File) {
+    const slot = uploadSlot.current;
+    if (!slot || working.current) return;
+    working.current = true;setBusy(true);setError("");setNotice("Reading video...");
+    const url = URL.createObjectURL(file);
+    let clip: ClipHistoryItem | null = null;
+    try {
+      if (file.type !== "video/mp4") throw new Error("Choose an MP4 video");
+      if (file.size > MAX_UPLOAD_BYTES) throw new Error("Video must be 300 MB or smaller");
+      const {duration,width,height,thumbnail} = await readVideo(url);
+      if (!(duration >= MIN_UPLOAD_SECONDS && duration <= MAX_UPLOAD_SECONDS)) throw new Error("Video must be between 3 seconds and 15 minutes long");
+      const {data:{session}} = await createClient().auth.getSession();
+      if (!session) throw new Error("Sign in to schedule posts");
+      const ratio = width / height;
+      const item: ClipHistoryItem = {
+        id: crypto.randomUUID(), mode: useStore.getState().mode, thumbnail, inPoint: 0, outPoint: duration, duration, overlays: [],
+        aspectRatio: ratio < 0.8 ? "9:16" : ratio < 1.4 ? "1:1" : "16:9",
+        exportedAt: Date.now(), fileName: file.name, exportFileName: file.name, exportUrl: url,
+      };
+      const { saveExport } = await import("@/lib/export-history");
+      await saveExport(session.user.id, item, file);
+      useStore.getState().addToHistory(item);
+      clip = item;
+    } catch(e) {URL.revokeObjectURL(url);setError(e instanceof Error ? e.message : "Could not add video");}
+    finally {working.current = false;setBusy(false);setNotice("");}
+    if (clip) openDraft(clip,slot,Date.now());
   }
   async function save() {
     if (!draft || working.current) return;
@@ -219,6 +279,8 @@ export default function ScheduleCalendar() {
   return <div className="flex flex-col md:flex-row flex-1 min-h-0 text-white">
     <aside ref={historyRef} className="w-full md:w-64 shrink-0 overflow-auto border-b md:border-b-0 md:border-r border-[#333] p-4 flex md:block gap-3 md:space-y-3">
       <h2 className="text-sm font-semibold shrink-0">Saved clips</h2>
+      <p className="text-xs text-[#aaa] shrink-0">Double-click a future time slot to upload an MP4.</p>
+      <input ref={fileRef} type="file" accept="video/mp4" className="hidden" onChange={e => {const file=e.target.files?.[0];e.target.value="";if (file) void addFile(file);}}/>
       {!clips.length && <p className="text-xs text-[#999]">No saved clips</p>}
       {clips.map(c => <button key={c.id} data-history-clip-id={c.id} data-highlighted={highlighted === c.id} draggable={access.allowed && delivery?.enabled === true} onDragStart={e => {e.dataTransfer.setData("application/x-clipmeme",c.id);e.dataTransfer.effectAllowed="copy";}} onClick={() => setSelected(c)} onMouseEnter={() => setHighlighted(c.id)} onMouseLeave={() => setHighlighted(null)} aria-pressed={selected?.id===c.id} className={`w-56 md:w-full shrink-0 p-2 flex gap-2 text-left border rounded transition-colors ${highlighted===c.id ? "border-[#53c6be] ring-1 ring-[#53c6be] bg-[#162625]" : selected?.id===c.id ? "border-red-400" : "border-[#333]"}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -270,6 +332,7 @@ export default function ScheduleCalendar() {
               }
               const clip=clips.find(c => c.id===e.dataTransfer.getData("application/x-clipmeme"));if (clip) choose(clip,time,Date.now());
             }}
+            onDoubleClick={e => {if (!(e.target as HTMLElement).closest("article,button")) pickFile(time);}}
             className={`border-b border-r border-[#303030] p-2 ${available ? "hover:bg-[#202020]" : "bg-[#151515]"} ${view === "days" ? "min-h-64" : "flex gap-3 min-h-16"}`}>
             <button title={!future ? "Past time slot" : !delivery?.enabled ? "Delivery is off" : undefined} className={`w-20 shrink-0 self-start py-2 text-left text-xs ${available ? "text-[#aaa]" : "text-[#606060] cursor-not-allowed"}`} disabled={!selected || !available} onClick={() => selected && choose(selected,time,Date.now())}>{view === "days" ? time.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}) : time.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})}</button>
             <div className={`flex-1 min-w-0 flex flex-wrap content-start items-start gap-2 ${view === "days" ? "mt-2" : ""}`}>
