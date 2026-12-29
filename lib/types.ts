@@ -33,6 +33,8 @@ export interface CoverDesign {
   photo: string | null; // data URL
   position: "left" | "center" | "right";
   shape: "circle" | "box" | "cutout";
+  size?: number; // longest side in cover pixels
+  spot?: { x: number; y: number } | null; // photo centre in cover pixels, set by dragging
 }
 
 export interface ClipSelection {

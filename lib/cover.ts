@@ -3,7 +3,6 @@ import type { AspectRatio, CoverDesign } from "./types";
 export const defaultCoverDesign: CoverDesign = { time: 0, headline: "", photo: null, position: "right", shape: "circle" };
 // Instagram's profile grid shows the middle 3:4 of a 9:16 cover: y 240 to 1680.
 export const COVER_W = 1080, COVER_H = 1920;
-const FACE = 480;
 
 export const hasCoverArt = (design: CoverDesign) => !!(design.photo || design.headline.trim());
 
@@ -51,17 +50,28 @@ function drawHeadline(ctx: CanvasRenderingContext2D, text: string) {
   });
 }
 
+export const PHOTO_SIZE = 480;
+
+/** Where the photo lands on the cover. A cut-out keeps its own proportions, so it can sit flush with an edge. */
+export function photoBox(face: { width: number; height: number }, design: CoverDesign) {
+  const size = design.size ?? PHOTO_SIZE, fit = size / Math.max(face.width, face.height);
+  const w = design.shape === "cutout" ? face.width * fit : size;
+  const h = design.shape === "cutout" ? face.height * fit : size;
+  const cx = design.spot?.x ?? (design.position === "left" ? 40 + w / 2 : design.position === "right" ? COVER_W - 40 - w / 2 : COVER_W / 2);
+  const cy = design.spot?.y ?? 1640 - h / 2;
+  const within = (value: number, length: number, max: number) => Math.min(Math.max(value, length / 2), max - length / 2);
+  return { x: within(cx, w, COVER_W) - w / 2, y: within(cy, h, COVER_H) - h / 2, w, h };
+}
+
 function drawFace(ctx: CanvasRenderingContext2D, face: HTMLImageElement, design: CoverDesign) {
-  const x = design.position === "left" ? 60 : design.position === "right" ? COVER_W - FACE - 60 : (COVER_W - FACE) / 2;
-  const y = 1640 - FACE;
-  const scale = (design.shape === "cutout" ? Math.min : Math.max)(FACE / face.width, FACE / face.height);
-  const w = face.width * scale, h = face.height * scale;
-  if (design.shape === "cutout") { ctx.drawImage(face, x + (FACE - w) / 2, y + FACE - h, w, h); return; }
+  const { x, y, w, h } = photoBox(face, design);
+  if (design.shape === "cutout") { ctx.drawImage(face, x, y, w, h); return; }
   const outline = new Path2D();
-  if (design.shape === "circle") outline.arc(x + FACE / 2, y + FACE / 2, FACE / 2, 0, Math.PI * 2);
-  else outline.roundRect(x, y, FACE, FACE, 32);
+  if (design.shape === "circle") outline.arc(x + w / 2, y + h / 2, w / 2, 0, Math.PI * 2);
+  else outline.roundRect(x, y, w, h, 32);
+  const scale = Math.max(w / face.width, h / face.height);
   ctx.save(); ctx.clip(outline);
-  ctx.drawImage(face, x + (FACE - w) / 2, y + (FACE - h) / 2, w, h);
+  ctx.drawImage(face, x + (w - face.width * scale) / 2, y + (h - face.height * scale) / 2, face.width * scale, face.height * scale);
   ctx.restore();
   ctx.lineWidth = 14; ctx.strokeStyle = "#fff"; ctx.stroke(outline);
 }

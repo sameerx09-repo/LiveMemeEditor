@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { COVER_H, COVER_W, drawCover, frameSource, loadImage } from "@/lib/cover";
+import { COVER_H, COVER_W, drawCover, frameSource, loadImage, photoBox, PHOTO_SIZE } from "@/lib/cover";
 import type { AspectRatio, CoverDesign } from "@/lib/types";
 
 const MAX_PHOTOS = 5;
@@ -64,6 +64,26 @@ export default function CoverDesigner({ videoUrl, start = 0, length, framing, de
     if (video && video.readyState >= 1) video.currentTime = seekTo;
   }, [seekTo]);
 
+  // Where the pointer grabbed the photo, relative to its centre.
+  const grab = useRef<{ dx: number; dy: number } | null>(null);
+  function point(event: React.PointerEvent<HTMLCanvasElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return { x: (event.clientX - rect.left) * COVER_W / rect.width, y: (event.clientY - rect.top) * COVER_H / rect.height };
+  }
+  function startDrag(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (disabled || !design.photo || !face) return;
+    const at = point(event), box = photoBox(face, design);
+    if (at.x < box.x || at.x > box.x + box.w || at.y < box.y || at.y > box.y + box.h) return;
+    grab.current = { dx: box.x + box.w / 2 - at.x, dy: box.y + box.h / 2 - at.y };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function drag(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!grab.current) return;
+    const at = point(event);
+    onDesign({ ...design, spot: { x: Math.round(at.x + grab.current.dx), y: Math.round(at.y + grab.current.dy) } });
+  }
+  const endDrag = () => { grab.current = null; };
+
   function keep(next: string[]) {
     setPhotos(next);
     try { localStorage.setItem(photosKey(userId), JSON.stringify(next)); return true; }
@@ -83,10 +103,11 @@ export default function CoverDesigner({ videoUrl, start = 0, length, framing, de
     <video ref={videoRef} src={videoUrl} muted playsInline preload="auto" className="hidden" onSeeked={redraw} onLoadedData={redraw}
       onLoadedMetadata={event => {event.currentTarget.currentTime = seekTo;}}/>
     <div className="relative w-full max-w-[260px] mx-auto">
-      <canvas ref={canvas} width={COVER_W} height={COVER_H} aria-label="Cover preview" className="w-full aspect-[9/16] rounded bg-black"/>
+      <canvas ref={canvas} width={COVER_W} height={COVER_H} aria-label="Cover preview" onPointerDown={startDrag} onPointerMove={drag} onPointerUp={endDrag} onPointerCancel={endDrag}
+        className={`w-full aspect-[9/16] rounded bg-black ${design.photo ? "cursor-move touch-none" : ""}`}/>
       <div aria-hidden className="absolute inset-x-0 top-[12.5%] bottom-[12.5%] border-y border-dashed border-[#53c6be] pointer-events-none"/>
     </div>
-    <p className="text-[#aaa]">Your profile grid shows the area between the dashed lines.</p>
+    <p className="text-[#aaa]">Dashed lines mark your profile grid crop and are not saved.{design.photo ? " Drag your photo to move it." : ""}</p>
     <label className="block">Frame: {time.toFixed(1)}s
       <input type="range" aria-label="Cover frame time" min={0} max={max} step={0.1} value={time} disabled={disabled || !max} className="block w-full mt-1"
         onChange={event => onDesign({ ...design, time: Number(event.target.value) })}/>
@@ -109,8 +130,12 @@ export default function CoverDesigner({ videoUrl, start = 0, length, framing, de
         <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Add a photo" disabled={disabled} className="hidden" onChange={event => {const file = event.target.files?.[0];event.target.value = "";if (file) void addPhoto(file);}}/>
       </label>
     </div>
+    {design.photo && <label className="block">Photo size
+      <input type="range" aria-label="Photo size" min={200} max={1080} step={20} value={design.size ?? PHOTO_SIZE} disabled={disabled} className="block w-full mt-1"
+        onChange={event => onDesign({ ...design, size: Number(event.target.value) })}/>
+    </label>}
     {design.photo && <div className="flex flex-wrap gap-1">
-      {(["left", "center", "right"] as const).map(position => <button type="button" key={position} disabled={disabled} aria-pressed={design.position === position} className={pill(design.position === position)} onClick={() => onDesign({ ...design, position })}>{position}</button>)}
+      {(["left", "center", "right"] as const).map(position => <button type="button" key={position} disabled={disabled} aria-pressed={!design.spot && design.position === position} className={pill(!design.spot && design.position === position)} onClick={() => onDesign({ ...design, position, spot: null })}>{position}</button>)}
       <span className="w-2"/>
       {(["circle", "box", "cutout"] as const).map(shape => <button type="button" key={shape} disabled={disabled} aria-pressed={design.shape === shape} className={pill(design.shape === shape)} onClick={() => onDesign({ ...design, shape })}>{shape === "cutout" ? "cut-out" : shape}</button>)}
     </div>}
