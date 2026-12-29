@@ -30,6 +30,7 @@ export interface Overlay {
 export interface CoverDesign {
   time: number; // seconds from the clip start
   headline: string;
+  color?: string; // headline fill, hex
   photo: string | null; // data URL
   position: "left" | "center" | "right";
   shape: "circle" | "box" | "cutout";

@@ -34,10 +34,12 @@ export function frameSource(video: HTMLVideoElement, aspectRatio: AspectRatio, f
   return canvas;
 }
 
-function drawHeadline(ctx: CanvasRenderingContext2D, text: string) {
+function drawHeadline(ctx: CanvasRenderingContext2D, text: string, color = "#ffffff") {
   ctx.font = "900 120px Impact, 'Arial Narrow', sans-serif";
   ctx.textAlign = "center"; ctx.textBaseline = "top";
-  ctx.lineJoin = "round"; ctx.lineWidth = 18; ctx.strokeStyle = "#000"; ctx.fillStyle = "#fff";
+  ctx.lineJoin = "round"; ctx.lineWidth = 18; ctx.fillStyle = color;
+  // Black lettering needs a light outline to stay readable.
+  ctx.strokeStyle = color === "#000000" ? "#fff" : "#000";
   const lines: string[] = [];
   for (const word of text.toUpperCase().split(/\s+/).filter(Boolean)) {
     const joined = lines.length ? `${lines[lines.length - 1]} ${word}` : word;
@@ -87,7 +89,7 @@ export function drawCover(ctx: CanvasRenderingContext2D, source: HTMLVideoElemen
   ctx.filter = "blur(40px) brightness(0.65)"; fit(Math.max);
   ctx.filter = "none"; fit(Math.min);
   if (face) drawFace(ctx, face, design);
-  if (design.headline.trim()) drawHeadline(ctx, design.headline);
+  if (design.headline.trim()) drawHeadline(ctx, design.headline, design.color);
 }
 
 /** Cover JPEG (data URL) taken from a rendered video at design.time seconds. */

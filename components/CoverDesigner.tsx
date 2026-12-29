@@ -3,6 +3,7 @@ import { COVER_H, COVER_W, drawCover, frameSource, loadImage, photoBox, PHOTO_SI
 import type { AspectRatio, CoverDesign } from "@/lib/types";
 
 const MAX_PHOTOS = 5;
+const COLORS = [["White", "#ffffff"], ["Yellow", "#ffe600"], ["Red", "#ff3b30"], ["Green", "#39ff14"], ["Blue", "#00c2ff"], ["Pink", "#ff4fa3"], ["Black", "#000000"]];
 const photosKey = (userId: string) => `clipmeme_cover_photos:${userId}`;
 function savedPhotos(userId: string): string[] {
   try {
@@ -115,6 +116,11 @@ export default function CoverDesigner({ videoUrl, start = 0, length, framing, de
     <label className="block">Headline
       <input type="text" maxLength={60} value={design.headline} disabled={disabled} onChange={event => onDesign({ ...design, headline: event.target.value })} className="block w-full mt-1 p-2 bg-[#222] rounded"/>
     </label>
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Headline color">
+      {COLORS.map(([name, color]) => <button type="button" key={color} disabled={disabled} title={name} aria-label={`${name} headline`} aria-pressed={(design.color ?? "#ffffff") === color} onClick={() => onDesign({ ...design, color })}
+        style={{ backgroundColor: color }} className={`w-6 h-6 rounded-full border-2 ${(design.color ?? "#ffffff") === color ? "border-[#ff4444] ring-2 ring-[#ff4444]" : "border-[#666]"}`}/>)}
+      <input type="color" aria-label="Custom headline color" title="Custom color" disabled={disabled} value={design.color ?? "#ffffff"} onChange={event => onDesign({ ...design, color: event.target.value })} className="w-8 h-6 bg-transparent cursor-pointer"/>
+    </div>
     <p>My photos</p>
     <div className="flex flex-wrap gap-2">
       {photos.map((photo, i) => <div key={photo} className="relative">
