@@ -67,6 +67,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           caption: post.caption || "",
           mediaType: "REELS",
           thumbOffsetMs: post.thumb_offset_ms ?? undefined,
+          coverKey: post.cover_key ?? undefined,
           onContainerCreated: async creationId => {
             const { error } = await admin.from("instagram_posts")
               .update({ instagram_creation_id: creationId, updated_at: new Date().toISOString() }).eq("id", post.id);

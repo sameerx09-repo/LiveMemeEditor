@@ -27,6 +27,14 @@ export interface Overlay {
   showTo?: number;
 }
 
+export interface CoverDesign {
+  time: number; // seconds from the clip start
+  headline: string;
+  photo: string | null; // data URL
+  position: "left" | "center" | "right";
+  shape: "circle" | "box" | "cutout";
+}
+
 export interface ClipSelection {
   inPoint: number;  // seconds
   outPoint: number; // seconds
@@ -69,6 +77,8 @@ export interface ClipHistoryItem {
   fileName?: string;
   exportUrl?: string;
   exportFileName?: string;
+  coverImage?: string; // JPEG data URL
+  coverDesign?: CoverDesign;
 }
 
 export interface CaptureState {

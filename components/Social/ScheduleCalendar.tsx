@@ -9,6 +9,8 @@ import { uploadInstagramClip } from "@/lib/instagram-upload-client";
 import { useInstagramAccess } from "@/lib/use-instagram-access";
 import { INSTAGRAM_CONNECTION_CHANGED } from "@/lib/instagram-connection-events";
 import SchedulePreviewVideo from "./SchedulePreviewVideo";
+import CoverDesigner from "@/components/CoverDesigner";
+import { dataUrlToBlob, defaultCoverDesign, hasCoverArt } from "@/lib/cover";
 import { manualPostLabel, validateAudioUrl } from "@/lib/manual-posts";
 import Link from "next/link";
 import InstagramDestinations from "./InstagramDestinations";
@@ -73,8 +75,10 @@ export default function ScheduleCalendar() {
   const [draft,setDraft] = useState<{clip: ClipHistoryItem; time: string} | null>(null);
   const [caption,setCaption] = useState("");
   const [busy,setBusy] = useState(false);
-  const [cover,setCover] = useState(0);
-  const [coverMax,setCoverMax] = useState(0);
+  const [editCover,setEditCover] = useState(false);
+  const [lengths,setLengths] = useState<Record<string,number>>({});
+  const [design,setDesign] = useState(defaultCoverDesign);
+  const coverCanvas = useRef<HTMLCanvasElement>(null);
   const [error,setError] = useState("");
   const [links,setLinks] = useState<ScheduledClipLink[]>([]);
   const [highlighted,setHighlighted] = useState<string | null>(null);
@@ -126,6 +130,7 @@ export default function ScheduleCalendar() {
   useEffect(() => {
     if (highlighted) historyRef.current?.querySelector(`[data-history-clip-id="${CSS.escape(highlighted)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [highlighted]);
+  const videoLength = (clip: ClipHistoryItem) => lengths[clip.id] ?? clip.duration;
   function choose(clip: ClipHistoryItem,slot: Date, requestedAt: number) {
     if (working.current) return;
     if (!access.allowed) { setError(access.message); return; }
@@ -137,7 +142,7 @@ export default function ScheduleCalendar() {
     const time = calendarScheduleTime(slot, view === "days", requestedAt);
     if (!time) { setError("Past time slots cannot be scheduled"); return; }
     setDraft({clip,time:local(time)});setCaption("");setAudioUrl("");setEmailReminder(false);setError("");setNotice("");
-    draftRequestId.current=crypto.randomUUID();setHandles("");setCover(0);setCoverMax(0);
+    draftRequestId.current=crypto.randomUUID();setHandles("");setEditCover(false);setDesign(clip.coverDesign ?? defaultCoverDesign);
   }
   function pickFile(slot: Date) {
     if (working.current) return;
@@ -198,8 +203,14 @@ export default function ScheduleCalendar() {
       const { data: { session } } = await createClient().auth.getSession();
       if (!session) throw new Error("Sign in to schedule posts");
       const mediaUrl = await uploadInstagramClip(blob, { Authorization: `Bearer ${session.access_token}` });
+      let coverKey: string | undefined;
+      if (deliveryMode === "auto" && (editCover ? hasCoverArt(design) : !!draft.clip.coverImage)) {
+        const image = !editCover ? dataUrlToBlob(draft.clip.coverImage!) : await new Promise<Blob | null>(resolve => coverCanvas.current ? coverCanvas.current.toBlob(resolve,"image/jpeg",0.9) : resolve(null));
+        if (!image) throw new Error("The cover could not be created");
+        coverKey = (await request("/api/carousel/upload-slide",{method:"POST",headers:{"Content-Type":"image/jpeg"},body:image})).key;
+      }
       const result = await request(deliveryMode === "manual" ? "/api/manual-posts" : "/api/instagram/schedule",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mediaUrl,caption,accountIds:multiAccount?selectedAccounts:undefined,igUserId:multiAccount?undefined:accounts[0]?.igUserId,requestId:draftRequestId.current,
-        handles:multiAccount && handles?handles.split(",").map(handle=>handle.trim()):undefined,name:(draft.clip.exportFileName || "Instagram reel").slice(0,200),audioUrl,emailReminder,scheduledAt:new Date(draft.time).toISOString(),thumbOffsetMs:deliveryMode === "auto" ? Math.round(cover * 1000) : undefined})});
+        handles:multiAccount && handles?handles.split(",").map(handle=>handle.trim()):undefined,name:(draft.clip.exportFileName || "Instagram reel").slice(0,200),audioUrl,emailReminder,scheduledAt:new Date(draft.time).toISOString(),thumbOffsetMs:deliveryMode === "auto" ? Math.round(design.time * 1000) : undefined,coverKey})});
       try {
         const { data: { session } } = await createClient().auth.getSession();
         if (!session) throw new Error("Session ended");
@@ -389,14 +400,16 @@ export default function ScheduleCalendar() {
       </div>
       <label className="block text-xs">Date and time<input type="datetime-local" min={local(new Date(now + 60000))} value={draft.time} onChange={e => setDraft({...draft,time:e.target.value})} className="block w-full mt-2 p-2 bg-[#222] rounded"/></label>
       <label className="block text-xs">Caption<textarea rows={4} maxLength={2200} value={caption} onChange={e => setCaption(e.target.value)} className="block w-full mt-2 p-2 bg-[#222] rounded"/></label>
-      {deliveryMode === "auto" && <div className="text-xs">
-        <p>Cover frame (shown on your Instagram grid)</p>
-        <video key={draft.clip.id} src={draft.clip.exportUrl} muted playsInline preload="auto" aria-label="Cover frame preview" className="mt-2 w-28 aspect-[3/4] object-cover rounded bg-black"
-          onLoadedMetadata={event => {const length=event.currentTarget.duration;setCoverMax(Math.max(0,(Number.isFinite(length) ? length : draft.clip.duration) - 0.1));event.currentTarget.currentTime=0.001;}}/>
-        <input type="range" aria-label="Cover frame time" min={0} max={coverMax} step={0.1} value={cover} disabled={busy || !coverMax} className="block w-full mt-2"
-          onChange={event => {const next=Number(event.target.value);setCover(next);const video=event.currentTarget.parentElement?.querySelector("video");if (video) video.currentTime=next || 0.001;}}/>
-        <p className="text-[#aaa]">{cover.toFixed(1)}s</p>
-      </div>}
+      {deliveryMode === "auto" && (editCover
+        ? <CoverDesigner key={draft.clip.id} videoUrl={draft.clip.exportUrl} length={videoLength(draft.clip)} design={design} onDesign={setDesign} canvasRef={coverCanvas} userId={owner.current} disabled={busy}/>
+        : <div className="flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {draft.clip.coverImage && <img src={draft.clip.coverImage} alt="Saved cover" className="w-20 aspect-[9/16] rounded object-cover"/>}
+          <div className="text-xs">
+            <p className="text-[#ccc]">{draft.clip.coverImage ? "Cover from the editor" : "Cover: a frame from the video"}</p>
+            <button type="button" disabled={busy} className={`${control} mt-2`} onClick={() => {const clip=draft.clip,video=document.createElement("video");video.preload="metadata";video.onloadedmetadata=()=>{if (Number.isFinite(video.duration)) setLengths(current=>({...current,[clip.id]:video.duration}));};video.src=clip.exportUrl!;setEditCover(true);}}>{draft.clip.coverImage ? "Change cover" : "Design cover"}</button>
+          </div>
+        </div>)}
       <InstagramDestinations accounts={accounts} selected={selectedAccounts} onChange={chooseAccounts} disabled={busy || !!handles}/>
       {deliveryMode === "manual" && <>
         {multiAccount && <label className="block text-xs">Other Instagram handles (comma separated)<input value={handles} disabled={busy} onChange={event=>{setHandles(event.target.value);if(event.target.value)setSelectedAccounts([]);}} className="block w-full mt-2 p-2 bg-[#222] rounded"/></label>}

@@ -2,8 +2,9 @@ import { create } from "zustand";
 import type {
   Mode, AspectRatio, Overlay, ClipSelection,
   TranscriptSegment, ClipSuggestion, CaptureState,
-  ClipHistoryItem, SceneCut,
+  ClipHistoryItem, SceneCut, CoverDesign,
 } from "./types";
+import { defaultCoverDesign } from "./cover";
 
 interface AppState {
   mode: Mode;
@@ -69,7 +70,10 @@ interface AppState {
   addToHistory: (item: ClipHistoryItem) => void;
   clearHistory: () => void;
 
-  activeTool: "cut" | "text" | "memes" | "transcript" | "history";
+  coverDesign: CoverDesign;
+  setCoverDesign: (d: CoverDesign) => void;
+
+  activeTool: "cut" | "text" | "cover" | "memes" | "transcript" | "history";
   setActiveTool: (t: AppState["activeTool"]) => void;
 
   queuedSegments: Array<{ inPoint: number; outPoint: number; overlays: Overlay[] }>;
@@ -86,7 +90,8 @@ export const useStore = create<AppState>((set) => ({
   sourceObjectURL: null,
   sourceTitle: null,
   sourceDuration: 0,
-  setSource: (file, url, title) => set({ sourceFile: file, sourceObjectURL: url, sourceTitle: title ?? null }),
+  setSource: (file, url, title) => set((s) => ({ sourceFile: file, sourceObjectURL: url, sourceTitle: title ?? null,
+    coverDesign: { ...s.coverDesign, time: 0, headline: "", photo: null } })),
   clearSource: () => set({ sourceFile: null, sourceObjectURL: null, sourceTitle: null, sourceDuration: 0 }),
   setDuration: (d) => set({ sourceDuration: d }),
 
@@ -143,6 +148,9 @@ export const useStore = create<AppState>((set) => ({
   addToHistory: (item) =>
     set((s) => ({ history: [item, ...s.history] })),
   clearHistory: () => set({ history: [] }),
+
+  coverDesign: defaultCoverDesign,
+  setCoverDesign: (d) => set({ coverDesign: d }),
 
   activeTool: "cut",
   setActiveTool: (t) => set({ activeTool: t }),

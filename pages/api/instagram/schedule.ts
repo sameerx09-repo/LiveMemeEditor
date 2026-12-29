@@ -46,6 +46,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const thumbOffsetMs = req.body.thumbOffsetMs ?? 0;
     if (!Number.isInteger(thumbOffsetMs) || thumbOffsetMs < 0 || thumbOffsetMs > 15 * 60 * 1000) return res.status(400).json({ error: "Invalid cover frame" });
+    const coverKey = req.body.coverKey;
+    if (coverKey !== undefined && !(typeof coverKey === "string" && coverKey.startsWith(`social/carousel/${user.id}/`) && /\/[0-9a-f]{32}\.jpg$/.test(coverKey))) return res.status(400).json({ error: "Invalid cover image" });
     const scheduleTime = new Date(scheduledAt);
     if (!Number.isFinite(scheduleTime.getTime())) return res.status(400).json({ error: "Invalid scheduledAt" });
     if (scheduleTime.getTime() <= Date.now()) return res.status(400).json({ error: "Choose a future schedule time" });
@@ -58,7 +60,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         if(typeof caption!=="string" || caption.length>2200)throw new Error("Caption must be at most 2200 characters");
         const accounts=await selectedInstagramAccounts(user.id,req.body.accountIds);
         const result=await createInstagramBatch({userId:user.id,groupId:req.body.requestId,accounts,mediaReference,caption,
-          name:typeof req.body.name==="string"?req.body.name:"Instagram reel",scheduledAt:scheduleTime.toISOString(),immediate:false,thumbOffsetMs});
+          name:typeof req.body.name==="string"?req.body.name:"Instagram reel",scheduledAt:scheduleTime.toISOString(),immediate:false,thumbOffsetMs,coverKey});
         return res.status(200).json({ok:true,posts:result.posts,post:result.posts[0]});
       }catch(error){return res.status(409).json({error:error instanceof Error?error.message:"Could not schedule destinations"});}
     }
@@ -79,6 +81,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         scheduled_at: scheduleTime.toISOString(),
         status: "scheduled",
         ...(thumbOffsetMs ? { thumb_offset_ms: thumbOffsetMs } : {}),
+        ...(coverKey ? { cover_key: coverKey } : {}),
       })
       .select("id,scheduled_at,status")
       .single();

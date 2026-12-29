@@ -6,7 +6,7 @@ export async function selectedInstagramAccounts(userId:string,ids:unknown) {
   if(accounts.some(account=>!account)) throw new Error("A selected Instagram account is disconnected or unavailable. Refresh destinations.");
   return accounts as NonNullable<(typeof accounts)[number]>[];
 }
-type BatchInput={userId:string;groupId:unknown;accounts:Awaited<ReturnType<typeof selectedInstagramAccounts>>;mediaReference:string;caption:string;name:string;scheduledAt:string;immediate:boolean;thumbOffsetMs?:number};
+type BatchInput={userId:string;groupId:unknown;accounts:Awaited<ReturnType<typeof selectedInstagramAccounts>>;mediaReference:string;caption:string;name:string;scheduledAt:string;immediate:boolean;thumbOffsetMs?:number;coverKey?:string};
 export async function createInstagramBatch(input:BatchInput) {
   if(!validPostId(input.groupId)) throw new Error("Invalid posting request. Reopen the posting dialog.");
   const admin=createAdminClient();
@@ -15,6 +15,7 @@ export async function createInstagramBatch(input:BatchInput) {
     caption:input.caption,post_name:input.name.slice(0,200),scheduled_at:input.scheduledAt,
     status:input.immediate?"publishing":"scheduled",delivery_kind:input.immediate?"immediate":"scheduled",
     ...(input.thumbOffsetMs?{thumb_offset_ms:input.thumbOffsetMs}:{}),
+    ...(input.coverKey?{cover_key:input.coverKey}:{}),
   }))).select("id,social_account_id,scheduled_at,status,error,instagram_media_id,group_id");
   if(!error)return {posts:data || [],created:true};
   if(error.code!=="23505")throw error;

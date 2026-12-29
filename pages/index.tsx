@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase-browser";
 import UserProfile from "@/components/UserProfile";
 import { isEditorShortcutAllowed } from "@/lib/editor-shortcuts";
 import { isOverlayVisible } from "@/lib/overlay-timing";
+import { hasCoverArt, renderCover } from "@/lib/cover";
 
 // Dynamic imports (client-only)
 const ModeSwitch = dynamic(() => import("@/components/ModeSwitch"), { ssr: false });
@@ -23,6 +24,7 @@ const CaptureRecorder = dynamic(() => import("@/components/CaptureRecorder"), { 
 const ExportPanel = dynamic(() => import("@/components/ExportPanel"), { ssr: false });
 const CutTool = dynamic(() => import("@/components/ToolPanel/CutTool"), { ssr: false });
 const TextTool = dynamic(() => import("@/components/ToolPanel/TextTool"), { ssr: false });
+const CoverTool = dynamic(() => import("@/components/ToolPanel/CoverTool"), { ssr: false });
 const MemesTool = dynamic(() => import("@/components/ToolPanel/MemesTool"), { ssr: false });
 const TranscriptPanel = dynamic(() => import("@/components/ToolPanel/TranscriptPanel"), { ssr: false });
 const HistoryPanel = dynamic(() => import("@/components/ToolPanel/HistoryPanel"), { ssr: false });
@@ -31,6 +33,7 @@ const ScheduleCalendar = dynamic(() => import("@/components/Social/ScheduleCalen
 const TOOL_TABS = [
   { id: "cut", label: "✂ Cut" },
   { id: "text", label: "T Text" },
+  { id: "cover", label: "🖼 Cover" },
   { id: "memes", label: "😂 Memes" },
   { id: "transcript", label: "📝 Transcript" },
   { id: "history", label: "📋 History" },
@@ -506,6 +509,7 @@ export default function Home() {
         fileName: sourceFile?.name,
         exportUrl,
         exportFileName,
+        ...await savedCover(exportUrl, duration, playbackRate),
       };
       try {
         const { data: { session } } = await createClient().auth.getSession();
@@ -522,6 +526,15 @@ export default function Home() {
     } finally {
       setExporting(false);
     }
+  }
+
+  // A cover that fails to render must not lose the finished export.
+  async function savedCover(url: string, seconds: number, rate: number) {
+    const design = useStore.getState().coverDesign;
+    const coverDesign = { ...design, time: Math.max(0, Math.min(design.time, seconds - 0.1)) / rate };
+    if (!hasCoverArt(coverDesign)) return coverDesign.time ? { coverDesign } : {};
+    try { return { coverDesign, coverImage: await renderCover(url, coverDesign) }; }
+    catch (error) { alert(`The clip was saved without its cover: ${(error as Error).message}`); return {}; }
   }
 
   // Export all queued segments — renders each to canvas, stitches via /api/stitch, remuxes to MP4
@@ -750,6 +763,7 @@ export default function Home() {
         duration: queuedSegments.reduce((total, segment) => total + segment.outPoint - segment.inPoint, 0),
         overlays: [], aspectRatio, exportedAt: Date.now(), fileName: sourceFile?.name,
         exportUrl, exportFileName,
+        ...await savedCover(exportUrl, queuedSegments.reduce((total, segment) => total + segment.outPoint - segment.inPoint, 0), playbackRate),
       };
       try {
         const { data: { session } } = await createClient().auth.getSession();
@@ -907,6 +921,7 @@ export default function Home() {
             <div className="flex-1 overflow-y-auto p-3 space-y-4">
               {activeTool === "cut" && <CutTool />}
               {activeTool === "text" && <TextTool />}
+              {activeTool === "cover" && userId && <CoverTool userId={userId} />}
               {activeTool === "memes" && <MemesTool />}
               {activeTool === "transcript" && <TranscriptPanel />}
               {activeTool === "history" && <HistoryPanel key={userId} userId={userId} />}
