@@ -1,6 +1,6 @@
 import type { AspectRatio, CoverDesign } from "./types";
 
-export const defaultCoverDesign: CoverDesign = { time: 0, headline: "", photo: null, position: "right", shape: "circle" };
+export const defaultCoverDesign: CoverDesign = { time: 0, headline: "", photo: null, position: "left", shape: "cutout" };
 // Instagram's profile grid shows the middle 3:4 of a 9:16 cover: y 240 to 1680.
 export const COVER_W = 1080, COVER_H = 1920;
 

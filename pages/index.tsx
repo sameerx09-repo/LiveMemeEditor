@@ -901,7 +901,7 @@ export default function Home() {
           {/* RIGHT — tool panel + preview + export */}
           <div className="flex w-80 shrink-0 border-l border-[#1a1a1a] flex-col overflow-hidden">
             {/* Tool tabs */}
-            <div className="flex border-b border-[#1a1a1a] shrink-0 overflow-x-auto">
+            <div className="grid grid-cols-3 border-b border-[#1a1a1a] shrink-0">
               {TOOL_TABS.map((tab) => (
                 <button
                   key={tab.id}
@@ -909,7 +909,7 @@ export default function Home() {
                   className={`px-3 py-2 text-[11px] font-semibold whitespace-nowrap border-b-2 transition-colors ${
                     activeTool === tab.id
                       ? "border-[#ff4444] text-white"
-                      : "border-transparent text-[#555] hover:text-[#888]"
+                      : "border-transparent text-[#999] hover:text-white"
                   }`}
                 >
                   {tab.label}
@@ -928,8 +928,8 @@ export default function Home() {
               <ExportPanel videoRef={videoRef} onExport={handleExport} onExportQueued={handleExportQueued} />
             </div>
 
-            {/* Preview canvas — always pinned at bottom */}
-            <div className="shrink-0 border-t border-[#1a1a1a] px-3 py-2">
+            {/* Preview canvas — pinned at bottom; the Cover tab has its own preview */}
+            <div className={`shrink-0 border-t border-[#1a1a1a] px-3 py-2 ${activeTool === "cover" ? "hidden" : ""}`}>
               <p className="text-[10px] text-[#555] font-bold uppercase tracking-wider mb-2">Preview</p>
               <div className="flex justify-center bg-[#111] rounded-xl p-2">
                 <PreviewCanvas active={workspaceTab === "editor"} videoRef={videoRef} width={140} />

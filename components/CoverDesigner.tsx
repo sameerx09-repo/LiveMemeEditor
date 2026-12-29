@@ -109,18 +109,6 @@ export default function CoverDesigner({ videoUrl, start = 0, length, framing, de
       <div aria-hidden className="absolute inset-x-0 top-[12.5%] bottom-[12.5%] border-y border-dashed border-[#53c6be] pointer-events-none"/>
     </div>
     <p className="text-[#aaa]">Dashed lines mark your profile grid crop and are not saved.{design.photo ? " Drag your photo to move it." : ""}</p>
-    <label className="block">Frame: {time.toFixed(1)}s
-      <input type="range" aria-label="Cover frame time" min={0} max={max} step={0.1} value={time} disabled={disabled || !max} className="block w-full mt-1"
-        onChange={event => onDesign({ ...design, time: Number(event.target.value) })}/>
-    </label>
-    <label className="block">Headline
-      <input type="text" maxLength={60} value={design.headline} disabled={disabled} onChange={event => onDesign({ ...design, headline: event.target.value })} className="block w-full mt-1 p-2 bg-[#222] rounded"/>
-    </label>
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Headline color">
-      {COLORS.map(([name, color]) => <button type="button" key={color} disabled={disabled} title={name} aria-label={`${name} headline`} aria-pressed={(design.color ?? "#ffffff") === color} onClick={() => onDesign({ ...design, color })}
-        style={{ backgroundColor: color }} className={`w-6 h-6 rounded-full border-2 ${(design.color ?? "#ffffff") === color ? "border-[#ff4444] ring-2 ring-[#ff4444]" : "border-[#666]"}`}/>)}
-      <input type="color" aria-label="Custom headline color" title="Custom color" disabled={disabled} value={design.color ?? "#ffffff"} onChange={event => onDesign({ ...design, color: event.target.value })} className="w-8 h-6 bg-transparent cursor-pointer"/>
-    </div>
     <p>My photos</p>
     <div className="flex flex-wrap gap-2">
       {photos.map((photo, i) => <div key={photo} className="relative">
@@ -136,6 +124,7 @@ export default function CoverDesigner({ videoUrl, start = 0, length, framing, de
         <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Add a photo" disabled={disabled} className="hidden" onChange={event => {const file = event.target.files?.[0];event.target.value = "";if (file) void addPhoto(file);}}/>
       </label>
     </div>
+    {!design.photo && photos.length > 0 && <p className="text-[#aaa]">Click a photo to add it, then resize or move it.</p>}
     {design.photo && <label className="block">Photo size
       <input type="range" aria-label="Photo size" min={200} max={1080} step={20} value={design.size ?? PHOTO_SIZE} disabled={disabled} className="block w-full mt-1"
         onChange={event => onDesign({ ...design, size: Number(event.target.value) })}/>
@@ -145,6 +134,18 @@ export default function CoverDesigner({ videoUrl, start = 0, length, framing, de
       <span className="w-2"/>
       {(["circle", "box", "cutout"] as const).map(shape => <button type="button" key={shape} disabled={disabled} aria-pressed={design.shape === shape} className={pill(design.shape === shape)} onClick={() => onDesign({ ...design, shape })}>{shape === "cutout" ? "cut-out" : shape}</button>)}
     </div>}
+    <label className="block">Frame: {time.toFixed(1)}s
+      <input type="range" aria-label="Cover frame time" min={0} max={max} step={0.1} value={time} disabled={disabled || !max} className="block w-full mt-1"
+        onChange={event => onDesign({ ...design, time: Number(event.target.value) })}/>
+    </label>
+    <label className="block">Headline
+      <input type="text" maxLength={60} value={design.headline} disabled={disabled} onChange={event => onDesign({ ...design, headline: event.target.value })} className="block w-full mt-1 p-2 bg-[#222] rounded"/>
+    </label>
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Headline color">
+      {COLORS.map(([name, color]) => <button type="button" key={color} disabled={disabled} title={name} aria-label={`${name} headline`} aria-pressed={(design.color ?? "#ffffff") === color} onClick={() => onDesign({ ...design, color })}
+        style={{ backgroundColor: color }} className={`w-6 h-6 rounded-full border-2 ${(design.color ?? "#ffffff") === color ? "border-[#ff4444] ring-2 ring-[#ff4444]" : "border-[#666]"}`}/>)}
+      <input type="color" aria-label="Custom headline color" title="Custom color" disabled={disabled} value={design.color ?? "#ffffff"} onChange={event => onDesign({ ...design, color: event.target.value })} className="w-8 h-6 bg-transparent cursor-pointer"/>
+    </div>
     {error && <p role="alert" className="text-red-400">{error}</p>}
   </div>;
 }
