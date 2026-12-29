@@ -126,6 +126,7 @@ export default function Home() {
   const setActiveTool = useStore((s) => s.setActiveTool);
   const setTranscript = useStore((s) => s.setTranscript);
   const setTranscribing = useStore((s) => s.setTranscribing);
+  const transcribing = useStore((s) => s.transcribing);
   const setSuggestions = useStore((s) => s.setSuggestions);
   const setSceneCuts = useStore((s) => s.setSceneCuts);
   const setPlaying = useStore((s) => s.setPlaying);
@@ -200,9 +201,22 @@ export default function Home() {
     console.log("[loadClip] SUCCESS — clip loaded from in-memory store");
   };
 
+  function newVideo() {
+    if (!confirm("Start a new video? This clears the current edit, including text, memes and cover. Saved clips are kept.")) return;
+    const video = videoRef.current;
+    if (video) { video.pause(); video.srcObject = null; video.removeAttribute("src"); video.load(); }
+    const { sourceObjectURL: url, resetEditor } = useStore.getState();
+    if (url) URL.revokeObjectURL(url);
+    resetEditor();
+    setLoadedClipId(null);
+    setAudioBuffer(null);
+    setCaptureStream(previous => { previous?.getTracks().forEach(track => track.stop()); return null; });
+  }
+
   // Load audio buffer for waveform when file changes
   useEffect(() => {
     if (!sourceFile) return;
+    let current = true;
     const reader = new FileReader();
     reader.onload = async (ev) => {
       try {
@@ -210,12 +224,13 @@ export default function Home() {
           audioCtxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
         }
         const buf = await audioCtxRef.current.decodeAudioData(ev.target!.result as ArrayBuffer);
-        setAudioBuffer(buf);
+        if (current) setAudioBuffer(buf);
       } catch (err) {
         console.warn("Audio decode failed", err);
       }
     };
     reader.readAsArrayBuffer(sourceFile);
+    return () => { current = false; };
   }, [sourceFile]);
 
   // Auto-transcribe on podcast mode file upload
@@ -850,6 +865,11 @@ export default function Home() {
             </button>
           </div>
           <div className="flex-1" />
+          {workspaceTab === "editor" && (sourceObjectURL || captureStream) && (
+            // Waits for running work so its result cannot land in the blank editor.
+            <button type="button" onClick={newVideo} disabled={exporting || transcribing || detectingScenes || clipLoading}
+              className="px-3 py-1.5 text-xs font-semibold rounded border border-[#ff4444] text-white hover:bg-[#ff4444] disabled:opacity-40">＋ New video</button>
+          )}
           {userId && (
             <UserProfile key={userId} userId={userId} email={userEmail ?? ""}
                 onSignOut={async () => {

@@ -16,6 +16,7 @@ interface AppState {
   sourceDuration: number;
   setSource: (file: File | null, url: string, title?: string) => void;
   clearSource: () => void;
+  resetEditor: () => void;
   setDuration: (d: number) => void;
 
   capture: CaptureState;
@@ -94,6 +95,16 @@ export const useStore = create<AppState>((set) => ({
     coverDesign: { ...s.coverDesign, time: 0, headline: "", photo: null } })),
   clearSource: () => set({ sourceFile: null, sourceObjectURL: null, sourceTitle: null, sourceDuration: 0 }),
   setDuration: (d) => set({ sourceDuration: d }),
+  // Blank editor for the next video. Output settings, history and saved photos stay.
+  resetEditor: () => set((s) => ({
+    sourceFile: null, sourceObjectURL: null, sourceTitle: null, sourceDuration: 0,
+    capture: { active: false, method: null, hasAudio: false, cropRect: null },
+    currentTime: 0, playing: false, clip: { inPoint: 0, outPoint: 10 },
+    overlays: [], selectedOverlayId: null, queuedSegments: [],
+    transcript: [], suggestions: [], sceneCuts: [],
+    coverDesign: { ...s.coverDesign, time: 0, headline: "", photo: null, spot: null },
+    activeTool: "cut",
+  })),
 
   capture: { active: false, method: null, hasAudio: false, cropRect: null },
   setCapture: (c) => set((s) => ({ capture: { ...s.capture, ...c } })),
